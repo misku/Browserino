@@ -302,6 +302,7 @@ private struct BrowserChooser: View {
 private struct RuleRow: View {
     let handle: ReorderHandle?
     let onEdit: (() -> Void)?
+    var onDuplicate: (() -> Void)? = nil
     let title: String
     let isPattern: Bool
     let port: Int?
@@ -364,6 +365,15 @@ private struct RuleRow: View {
                 if let onEdit {
                     IconButton(systemImage: "pencil", help: "Edit pattern, port and test links", action: onEdit)
 
+                    if let onDuplicate {
+                        IconButton(
+                            systemImage: "plus.square.on.square",
+                            help: "Duplicate this rule below it",
+                            label: "Duplicate rule",
+                            action: onDuplicate
+                        )
+                    }
+
                     Button(action: onEdit) {
                         titleText
                     }
@@ -372,7 +382,9 @@ private struct RuleRow: View {
                     .accessibilityAction(named: "Move Up") { moveUp?() }
                     .accessibilityAction(named: "Move Down") { moveDown?() }
                 } else {
-                    Color.clear.frame(width: 24, height: 24)
+                    // Where a rule has its edit and duplicate buttons, so the
+                    // titles line up.
+                    Color.clear.frame(width: 24 + 8 + 24, height: 24)
 
                     titleText
                         .help("Links that no rule above matches")
@@ -421,7 +433,7 @@ private struct RuleRow: View {
                 Label(warning, systemImage: "exclamationmark.triangle")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .padding(.leading, 12 + 16 + 8 + 24 + 8)
+                    .padding(.leading, 12 + 16 + 8 + 24 + 8 + 24 + 8)
                     .padding(.trailing, 12)
                     .padding(.bottom, 8)
             }
@@ -512,6 +524,7 @@ struct RulesTab: View {
     @State private var expanded: RowKey?
     @State private var addPresented = false
     @State private var editing: Rule?
+    @State private var duplicating: Rule?
     @State private var pendingReset: RowKey?
     @State private var pendingDelete: Rule?
     /// The row Choose Other App adds to. Kept apart from the dialog's own
@@ -563,15 +576,18 @@ struct RulesTab: View {
         count: Int,
         handle: ReorderHandle,
         isUnreachable: Bool,
+        isShadowed: Bool,
         lookup: BrowserLookup
     ) -> some View {
         RuleRow(
             handle: handle.addingMenu([
                 .action("Edit Rule…") { editing = rule },
+                .action("Duplicate Rule…") { duplicating = rule },
                 .action("Show Picker…", isEnabled: !rule.showsPicker) { pendingReset = .rule(rule.id) },
                 .action("Delete Rule…") { pendingDelete = rule },
             ]),
             onEdit: { editing = rule },
+            onDuplicate: { duplicating = rule },
             title: rule.regex,
             isPattern: true,
             port: rule.port,
@@ -592,7 +608,7 @@ struct RulesTab: View {
             reset: { pendingReset = .rule(rule.id) },
             warning: isUnreachable
                 ? "Never used: a rule above matches every link. Use All Other Links instead."
-                : nil,
+                : isShadowed ? "Never used: a rule above has the same pattern and port." : nil,
             chooser: BrowserChooser(
                 heading: "Open matching links in",
                 lastOneHelp: "A rule needs at least one browser. Use Reset to show the picker instead.",
@@ -686,6 +702,10 @@ struct RulesTab: View {
         let lookup = BrowserLookup(browsers: browsers, hidden: hiddenBrowsers, names: names)
         // Rules after the first one that takes every link never run.
         let firstMatchingEveryLink = allRules.firstIndex { $0.matchesEveryLink }
+        // A rule with the same pattern and port as one above it never runs
+        // either; a duplicate starts that way until it is changed.
+        var seen: Set<String> = []
+        let shadowed = Set(allRules.filter { !seen.insert($0.matchKey).inserted }.map(\.id))
 
         VStack(alignment: .leading, spacing: 12) {
             ScrollView {
@@ -725,6 +745,7 @@ struct RulesTab: View {
                                         count: allRules.count,
                                         handle: handle,
                                         isUnreachable: firstMatchingEveryLink.map { index > $0 } ?? false,
+                                        isShadowed: shadowed.contains(rule.id),
                                         lookup: lookup
                                     )
                                 }
@@ -806,6 +827,27 @@ struct RulesTab: View {
                         expanded = .rule(rule.id)
                     }
                 }
+            )
+        }
+        .sheet(item: $duplicating) { rule in
+            RuleForm(
+                original: rule,
+                onCancel: { duplicating = nil },
+                onSave: { regex, port, portEnd in
+                    // Browsers and private setting come along; the copy
+                    // needs its own id to be a row of its own.
+                    var copy = rule
+                    copy.id = UUID()
+                    copy.regex = regex
+                    copy.port = port
+                    copy.portEnd = portEnd
+                    let index = rules.firstIndex { $0.id == rule.id }.map { $0 + 1 } ?? rules.count
+                    withAnimation(.snappy(duration: 0.2)) {
+                        rules.insert(copy, at: index)
+                    }
+                    duplicating = nil
+                },
+                isDuplicate: true
             )
         }
         .sheet(item: $editing) { rule in

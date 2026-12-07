@@ -14,6 +14,8 @@ struct RuleForm: View {
     let onCancel: () -> Void
     let onSave: (_ regex: String, _ port: Int?, _ portEnd: Int?) -> Void
     var onDelete: (() -> Void)? = nil
+    /// Starts from original's pattern and port, and saves a new rule.
+    var isDuplicate = false
 
     @State private var regex: String = ""
     @AppStorage("ruleTestUrls") private var testUrls: String = "https://github.com/AlexStrNik/Browserino\nhttps://x.com/alexstrnik"
@@ -158,7 +160,7 @@ struct RuleForm: View {
                             .foregroundStyle(.red)
                     }
                 } header: {
-                    Text(original == nil ? "New Rule" : "Edit Rule")
+                    Text(isDuplicate ? "Duplicate Rule" : original == nil ? "New Rule" : "Edit Rule")
                         .font(.headline)
                 } footer: {
                     Text("A regular expression matched anywhere in the full link, ignoring case. Leave the port empty for any port; links without one count as 80 for http and 443 for https. Tick \"to\" to match every port from the first to the last, both included.")
@@ -208,7 +210,7 @@ struct RuleForm: View {
                 Button("Cancel", role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
 
-                Button(original == nil ? "Add Rule" : "Save") {
+                Button(original == nil || isDuplicate ? "Add Rule" : "Save") {
                     guard canSave else {
                         return
                     }

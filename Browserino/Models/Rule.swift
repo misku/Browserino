@@ -28,6 +28,12 @@ struct Rule: Hashable, Codable, Identifiable {
         targets.isEmpty
     }
 
+    /// Rules with the same key take the same links, so only the first of
+    /// them ever runs.
+    var matchKey: String {
+        "\(port.map(String.init) ?? "")-\(portEnd.map(String.init) ?? "") \(regex)"
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id
         case regex
