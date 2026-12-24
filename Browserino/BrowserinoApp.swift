@@ -351,18 +351,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let request = waitingPickers.removeFirst()
         let offer = request.offer
 
+        let hidden = hiddenBrowsers
+        let offeredBrowsers = offer.targets ?? browsers.filter {
+            !hidden.contains($0) && Bundle(url: $0.app) != nil
+        }
+
         // A picker with no rows can only be dismissed, so with nothing to
         // offer the user goes to Settings.
-        if offer.targets == nil && offer.apps.isEmpty {
-            let hasBrowser = browsers.contains {
-                !hiddenBrowsers.contains($0) && Bundle(url: $0.app) != nil
-            }
-
-            guard hasBrowser else {
-                openPreferences()
-                showNextPicker()
-                return
-            }
+        if offeredBrowsers.isEmpty && offer.apps.isEmpty {
+            openPreferences()
+            showNextPicker()
+            return
         }
 
         if selectorWindow == nil {
@@ -374,26 +373,38 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         
-        selectorWindow?.setFrameOrigin(
-            NSPoint(
+        let size = BrowserinoWindow.userSize ?? NSSize(
+            width: BrowserinoWindow.selectorWidth,
+            height: PromptView.height(
+                browsers: offeredBrowsers.count,
+                apps: offer.apps.count,
+                limit: screen.height - 40
+            )
+        )
+
+        selectorWindow!.setFrame(
+            NSRect(
                 x: clamp(
                     min: screen.minX + 20,
-                    max: screen.maxX - selectorWindow!.frame.width - 20,
-                    value: NSEvent.mouseLocation.x - selectorWindow!.frame.width / 2
+                    max: screen.maxX - size.width - 20,
+                    value: NSEvent.mouseLocation.x - size.width / 2
                 ),
                 y: clamp(
                     min: screen.minY + 20,
-                    max: screen.maxY - selectorWindow!.frame.height - 20,
-                    value: NSEvent.mouseLocation.y - (selectorWindow!.frame.height - 30)
-                )
-            )
+                    max: screen.maxY - size.height - 20,
+                    value: NSEvent.mouseLocation.y - (size.height - 30)
+                ),
+                width: size.width,
+                height: size.height
+            ),
+            display: false
         )
         
         NSApplication.shared.activate(ignoringOtherApps: true)
         selectorWindow!.deactivateDelay()
         
         selectorWindow!.contentView = NSHostingView(
-            rootView: PromptView(request: request) { [weak self] in
+            rootView: PromptView(request: request, browsers: offeredBrowsers) { [weak self] in
                 self?.closePicker()
             }
         )
@@ -422,6 +433,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         CGFloat.minimum(CGFloat.maximum(min, value), max)
     }
     
+    func windowDidEndLiveResize(_ notification: Notification) {
+        BrowserinoWindow.userSize = selectorWindow!.frame.size
+    }
+
     func windowDidResignKey(_ notification: Notification) {
         guard let picker = openPicker, selectorWindow!.hidesOnDeactivate else {
             return

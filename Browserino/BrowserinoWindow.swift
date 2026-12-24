@@ -32,8 +32,6 @@ class BrowserinoWindow: NSPanel {
         self.standardWindowButton(.closeButton)?.isHidden = true
         self.standardWindowButton(.zoomButton)?.isHidden = true
         
-        self.setFrameAutosaveName("prompt_Size")
-        
         self.collectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary, .canJoinAllSpaces]
         self.isOpaque = false
         self.level = NSWindow.Level(Int(CGShieldingWindowLevel()))
@@ -41,6 +39,31 @@ class BrowserinoWindow: NSPanel {
         self.deactivateDelay()
     }
     
+    /// The size the user gave the picker by dragging its edge, `nil` before that.
+    static var userSize: NSSize? {
+        get {
+            if let size = UserDefaults.standard.string(forKey: "pickerSize") {
+                return NSSizeFromString(size)
+            }
+
+            // Earlier versions saved the frame of every picker, as "x y width
+            // height" and the screen. The user didn't set a frame that still
+            // has the default size.
+            let frame = (UserDefaults.standard.string(forKey: "NSWindow Frame prompt_Size") ?? "")
+                .split(separator: " ")
+                .compactMap { Double($0) }
+
+            guard frame.count >= 4, frame[2] != selectorWidth || frame[3] != selectorHeight else {
+                return nil
+            }
+
+            return NSSize(width: frame[2], height: frame[3])
+        }
+        set {
+            UserDefaults.standard.set(newValue.map(NSStringFromSize), forKey: "pickerSize")
+        }
+    }
+
     func deactivateDelay() {
         self.hidesOnDeactivate = false
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(100)) {

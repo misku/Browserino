@@ -22,8 +22,6 @@ final class PickerRequest: ObservableObject {
 }
 
 struct PromptView: View {
-    @AppStorage("browsers") private var browsers: [BrowserTarget] = []
-    @AppStorage("hiddenBrowsers") private var hiddenBrowsers: [BrowserTarget] = []
     @AppStorage("browserNames") private var names: [String: String] = [:]
     @AppStorage("shortcuts") private var shortcuts: [String: String] = [:]
 
@@ -32,6 +30,7 @@ struct PromptView: View {
     @AppStorage("apps_atTop") private var appsAtTop: Bool = true
 
     @ObservedObject var request: PickerRequest
+    let browsers: [BrowserTarget]
     /// Closes the picker, answered or not.
     let close: () -> Void
 
@@ -43,14 +42,20 @@ struct PromptView: View {
         request.offer
     }
 
-    var visibleBrowsers: [BrowserTarget] {
-        if let targets = offer.targets {
-            return targets
+    /// The height that shows all rows, up to ten. With more rows it ends in the
+    /// middle of one, so that the list visibly goes on.
+    static func height(browsers: Int, apps: Int, limit: CGFloat) -> CGFloat {
+        let row: CGFloat = 36
+        // The padding and the footer, and the line between Apps and browsers.
+        let rest: CGFloat = 54 + (apps > 0 ? 5 : 0)
+        let rows = browsers + apps
+        let visible = min(10, Int((limit - rest - row / 2) / row))
+
+        guard rows > visible else {
+            return max(BrowserinoWindow.selectorHeight, CGFloat(rows) * row + rest)
         }
 
-        return browsers.filter {
-            !hiddenBrowsers.contains($0) && Bundle(url: $0.app) != nil
-        }
+        return (CGFloat(visible) + 0.5) * row + rest
     }
 
     func shortcut(for target: BrowserTarget) -> String? {
@@ -93,7 +98,6 @@ struct PromptView: View {
     /// such row, so they do nothing rather than index past the end.
     private func openSelected(isIncognito: Bool) {
         let apps = offer.apps
-        let browsers = visibleBrowsers
         let appIndex = selected - (appsAtTop ? 0 : browsers.count)
         let browserIndex = selected - (appsAtTop ? apps.count : 0)
 
@@ -105,10 +109,11 @@ struct PromptView: View {
     }
 
     var body: some View {
-        // Every row and key handler indexes these two lists; computing them once
-        // per redraw keeps a long list responsive while arrowing through it.
         let appList = offer.apps
-        let browserList = visibleBrowsers
+        let browserList = browsers
+        let rowCount = appList.count + browserList.count
+        // Decoded once per redraw, which keeps a long list responsive while
+        // arrowing through it.
         let nameMap = names
 
         VStack(spacing: 8) {
@@ -177,11 +182,16 @@ struct PromptView: View {
                 .focusEffectDisabled()
                 .focused($focused)
                 .onMoveCommand { command in
+                    guard rowCount > 0 else {
+                        return
+                    }
+
+                    // The list wraps around at both ends.
                     if command == .up {
-                        selected = max(0, selected - 1)
+                        selected = (selected + rowCount - 1) % rowCount
                         scrollViewProxy.scrollTo(selected, anchor: .center)
                     } else if command == .down {
-                        selected = max(0, min(browserList.count + appList.count - 1, selected + 1))
+                        selected = (selected + 1) % rowCount
                         scrollViewProxy.scrollTo(selected, anchor: .center)
                     }
                 }
@@ -286,5 +296,5 @@ struct PromptView: View {
 }
 
 #Preview {
-    PromptView(request: PickerRequest(links: [], offer: PickerOffer())) {}
+    PromptView(request: PickerRequest(links: [], offer: PickerOffer()), browsers: []) {}
 }
