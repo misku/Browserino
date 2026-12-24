@@ -157,6 +157,55 @@ struct Rule: Hashable, Codable, Identifiable {
 }
 
 extension Rule {
+    /// Whether this rule gets each link that the other rule matches. `true`
+    /// only when that is certain: both have the same pattern, or this pattern is
+    /// plain text and the other pattern contains it.
+    func takesEveryLink(of other: Rule) -> Bool {
+        includesPorts(of: other) && (regex == other.regex || (isPlainText && other.alwaysContains(regex)))
+    }
+
+    private func includesPorts(of other: Rule) -> Bool {
+        guard let port else {
+            return true
+        }
+
+        guard let otherPort = other.port else {
+            return false
+        }
+
+        return port <= otherPort && (other.portEnd ?? otherPort) <= (portEnd ?? port)
+    }
+
+    /// A dot is fine, because it matches a dot too.
+    private var isPlainText: Bool {
+        !regex.isEmpty && !regex.contains(/[\\^$*+?()\[\]{}|]/)
+    }
+
+    /// Whether no match of this pattern can do without the text. A text in a
+    /// group, a class or an alternative doesn't count, and neither does a
+    /// pattern with rare syntax, e.g. `\Q` or `(?x)`.
+    private func alwaysContains(_ text: String) -> Bool {
+        guard !regex.contains(/\\[^dDwWsSbB\W_]|\(\?[^:=!<>]/) else {
+            return false
+        }
+
+        // "^" replaces what doesn't count, because plain text doesn't have one.
+        var rest = regex
+            .replacing(/\\./, with: "^")
+            .replacing(/\[[^\[\]]*\]/, with: "^")
+
+        while let group = rest.firstRange(of: /\([^()]*\)/) {
+            rest.replaceSubrange(group, with: "^")
+        }
+
+        // The character before "?", "*" or "{2}" is optional.
+        rest = rest.replacing(/.(\?|\*|\{[^{}]*\})/, with: "^")
+
+        return !rest.contains(/[()\[\]{}|]/) && rest.lowercased().contains(text.lowercased())
+    }
+}
+
+extension Rule {
     /// Gives every stored rule that lacks one a permanent id, working on the
     /// JSON itself so a rule this build can't read is kept as it was. Without
     /// a stored id each read invents a new one, and edits find no rule to

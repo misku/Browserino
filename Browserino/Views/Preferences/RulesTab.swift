@@ -663,6 +663,8 @@ struct RulesTab: View {
                 reasons[rule.id] = "Never used: a rule above matches every link. Use All Other Links instead."
             } else if isRepeated {
                 reasons[rule.id] = "Never used: a rule above has the same pattern and port."
+            } else if let taker = rules[..<index].first(where: { $0.takesEveryLink(of: rule) }) {
+                reasons[rule.id] = "Never used: the rule \(taker.title) above takes these links. Drag this rule above it."
             }
         }
 
