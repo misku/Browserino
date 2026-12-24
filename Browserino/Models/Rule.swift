@@ -401,9 +401,11 @@ extension Rule {
         try container.encodeIfPresent(portEnd, forKey: .portEnd)
         try container.encode(isIncognito, forKey: .isIncognito)
 
-        // Safari as the last resort, because a rule without an app is one an
-        // older build can't read at all.
-        let legacyTarget = targets.first
+        // An older build drops the link when the app isn't installed. Safari as
+        // the last resort, because a rule without an app is one an older build
+        // can't read at all.
+        let legacyTarget = targets.first(where: \.isInstalled)
+            ?? targets.first
             ?? Rule.firstVisibleBrowser()
             ?? BrowserTarget(app: URL(fileURLWithPath: "/Applications/Safari.app"))
         var legacy = encoder.container(keyedBy: LegacyCodingKeys.self)
