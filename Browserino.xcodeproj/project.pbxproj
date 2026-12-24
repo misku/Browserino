@@ -36,7 +36,6 @@
 		989B17FD2C17400A0039441B /* EditAppForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 989B17FC2C17400A0039441B /* EditAppForm.swift */; };
 		98F919362C12187500BDC10C /* Browserino.icns in Resources */ = {isa = PBXBuildFile; fileRef = 98F919352C12187500BDC10C /* Browserino.icns */; };
 		B9CFBE192F0C6F3D00FC6D37 /* URLExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9CFBE182F0C6F3D00FC6D37 /* URLExtensions.swift */; };
-		B9CFC2002F0C6F3D00FC6D37 /* BrowserTargetPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9CFC3002F0C6F3D00FC6D37 /* BrowserTargetPicker.swift */; };
 		B9CFC0022F0C6F3D00FC6D37 /* BrowserTargetIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9CFC1022F0C6F3D00FC6D37 /* BrowserTargetIcon.swift */; };
 		B9CFC0012F0C6F3D00FC6D37 /* ChromiumProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9CFC1012F0C6F3D00FC6D37 /* ChromiumProfile.swift */; };
 		B9CFC0002F0C6F3D00FC6D37 /* BrowserTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9CFC1002F0C6F3D00FC6D37 /* BrowserTarget.swift */; };
@@ -76,7 +75,6 @@
 		989B17FC2C17400A0039441B /* EditAppForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditAppForm.swift; sourceTree = "<group>"; };
 		98F919352C12187500BDC10C /* Browserino.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = Browserino.icns; sourceTree = "<group>"; };
 		B9CFBE182F0C6F3D00FC6D37 /* URLExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = URLExtensions.swift; sourceTree = "<group>"; };
-		B9CFC3002F0C6F3D00FC6D37 /* BrowserTargetPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserTargetPicker.swift; sourceTree = "<group>"; };
 		B9CFC1022F0C6F3D00FC6D37 /* BrowserTargetIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserTargetIcon.swift; sourceTree = "<group>"; };
 		B9CFC1012F0C6F3D00FC6D37 /* ChromiumProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromiumProfile.swift; sourceTree = "<group>"; };
 		B9CFC1002F0C6F3D00FC6D37 /* BrowserTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserTarget.swift; sourceTree = "<group>"; };
@@ -194,7 +192,6 @@
 		989B17F12C16FC420039441B /* Preferences */ = {
 			isa = PBXGroup;
 			children = (
-				B9CFC3002F0C6F3D00FC6D37 /* BrowserTargetPicker.swift */,
 				986DC80B2CFE447200447DC7 /* EditRuleForm.swift */,
 				986DC8062CFE42E000447DC7 /* RulesTab.swift */,
 				989B17F42C16FC690039441B /* ShortcutButton.swift */,
@@ -285,7 +282,6 @@
 				9830F0A62C119A3000D69C88 /* BrowserinoApp.swift in Sources */,
 				9830F0C52C11DF2C00D69C88 /* BrowserinoWindow.swift in Sources */,
 				B9CFBE192F0C6F3D00FC6D37 /* URLExtensions.swift in Sources */,
-				B9CFC2002F0C6F3D00FC6D37 /* BrowserTargetPicker.swift in Sources */,
 				B9CFC0022F0C6F3D00FC6D37 /* BrowserTargetIcon.swift in Sources */,
 				B9CFC0012F0C6F3D00FC6D37 /* ChromiumProfile.swift in Sources */,
 				B9CFC0002F0C6F3D00FC6D37 /* BrowserTarget.swift in Sources */,

@@ -15,9 +15,13 @@ struct AppForm: View {
     let onSave: (App) -> Void
     var onDelete: (() -> Void)? = nil
 
+    @AppStorage("browsers") private var browsers: [BrowserTarget] = []
+    @AppStorage("browserNames") private var names: [String: String] = [:]
+
     @State private var host: String = ""
     @State private var target: BrowserTarget?
     @State private var schemeOverride: String = ""
+    @State private var appChooserPresented = false
     @State private var confirmDelete = false
     @State private var isLoaded = false
 
@@ -52,8 +56,18 @@ struct AppForm: View {
         return scheme.isEmpty || App.isValidScheme(scheme) ? scheme : nil
     }
 
+    /// Links go to a listed browser through a rule. Chrome counts as listed
+    /// when the list has one of its profiles.
+    private var isListedBrowser: Bool {
+        guard let target else {
+            return false
+        }
+
+        return browsers.contains { BrowserTarget(app: $0.app) == BrowserTarget(app: target.app) }
+    }
+
     private var canSave: Bool {
-        normalizedHost != nil && target != nil && normalizedScheme != nil
+        normalizedHost != nil && target != nil && !isListedBrowser && normalizedScheme != nil
     }
 
     /// A caption over a field, the way the rest of the sheet labels things.
@@ -83,8 +97,46 @@ struct AppForm: View {
             VStack(alignment: .leading, spacing: 6) {
                 label("Open in")
 
-                BrowserTargetList(selection: $target)
-                    .frame(maxHeight: .infinity)
+                HStack(spacing: 8) {
+                    if let target {
+                        if Bundle(url: target.app) != nil {
+                            BrowserTargetIcon(target: target, badgeSize: 10)
+                                .frame(width: 24, height: 24)
+
+                            Text(target.displayName(using: names))
+                                .lineLimit(1)
+                        } else {
+                            Image(systemName: "questionmark.app.dashed")
+                                .font(.system(size: 18))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, height: 24)
+
+                            Text("\(target.app.appDisplayName) (not installed)")
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    } else {
+                        Text("No app chosen")
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Button("Choose App…") {
+                        appChooserPresented = true
+                    }
+                }
+                .frame(minHeight: 24)
+
+                if let target, isListedBrowser {
+                    Label("\(target.displayName(using: names)) is in your Browsers list. Use a rule to send links to it.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                } else {
+                    Text("To open a host in a browser, add a rule in the Rules tab.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -139,9 +191,15 @@ struct AppForm: View {
             .padding(.top, 4)
         }
         .padding(20)
-        // Fits the smallest Settings window; the browser list takes up the
-        // difference.
-        .frame(width: 500, height: 480)
+        .frame(width: 500)
+        .fileImporter(
+            isPresented: $appChooserPresented,
+            allowedContentTypes: [.application]
+        ) {
+            if case .success(let url) = $0 {
+                target = BrowserTarget(app: url)
+            }
+        }
         .confirmationDialog(
             "Delete this app?",
             isPresented: $confirmDelete

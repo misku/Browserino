@@ -46,11 +46,30 @@ struct App: Codable, Hashable {
 
 private struct AppRow: View {
     let app: App
+    let isListedBrowser: Bool
     let edit: () -> Void
 
     @AppStorage("browserNames") private var names: [String: String] = [:]
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            row
+
+            if isListedBrowser {
+                Label(
+                    "Never used: \(app.target.displayName(using: names)) is in your Browsers list. Use a rule instead.",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 46)
+                .padding(.trailing, 12)
+                .padding(.bottom, 8)
+            }
+        }
+    }
+
+    @ViewBuilder private var row: some View {
         let bundle = Bundle(url: app.app)
 
         HStack(spacing: 10) {
@@ -116,6 +135,7 @@ private struct EditingApp: Identifiable {
 
 struct AppsTab: View {
     @AppStorage("apps") private var apps: [App] = []
+    @AppStorage("browsers") private var browsers: [BrowserTarget] = []
 
     @State private var addPresented = false
     @State private var editing: EditingApp?
@@ -136,7 +156,7 @@ struct AppsTab: View {
                                 RowDivider(leadingInset: 46)
                             }
 
-                            AppRow(app: app) {
+                            AppRow(app: app, isListedBrowser: browsers.contains(app.target)) {
                                 editing = EditingApp(id: index, app: app)
                             }
                         }
