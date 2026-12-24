@@ -250,7 +250,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
         isPreferencesOpen = true
     }
 
-    private func show(_ pane: SettingsPane) {
+    func show(_ pane: SettingsPane) {
         openPreferences()
         (preferencesWindow!.contentViewController as! SettingsTabViewController)
             .selectedTabViewItemIndex = pane.rawValue
@@ -279,6 +279,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
 
         // A bubble shown when the window closed would otherwise stay on screen.
         HoverBubble.shared.hideAll()
+
+        // The next window starts without a history.
+        preferencesWindow?.undoManager?.removeAllActions()
 
         preferencesWindow?.collectionBehavior.remove(.managed)
         preferencesWindow?.collectionBehavior.remove(.participatesInCycle)

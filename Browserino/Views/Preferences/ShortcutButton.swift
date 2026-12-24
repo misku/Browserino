@@ -37,8 +37,6 @@ struct MovedShortcut: Equatable {
     let key: String
     /// The shortcut key of the browser that had it.
     let owner: String
-    /// All shortcuts before the move, for Undo.
-    let before: [String: String]
     /// All shortcuts after the move, to notice the next change.
     let after: [String: String]
 }
@@ -50,12 +48,23 @@ struct ShortcutButton: View {
 
     @AppStorage("shortcuts") private var shortcuts: [String: String] = [:]
 
+    @Environment(\.undoManager) private var undoManager
+
     @State private var isRecording: Bool = false
     @State private var isHovered: Bool = false
     @FocusState private var focus: Bool
 
     private var recordedKey: String? {
         shortcuts[shortcutKey].flatMap { PickerShortcut.isValid($0) ? $0 : nil }
+    }
+
+    private func removeShortcut() {
+        guard recordedKey != nil else {
+            return
+        }
+
+        undoManager?.registerChange("Remove Shortcut", of: ["shortcuts"])
+        shortcuts[shortcutKey] = nil
     }
 
     private func record(_ press: KeyPress) -> KeyPress.Result {
@@ -65,7 +74,7 @@ struct ShortcutButton: View {
         }
 
         if press.key == .delete || press.key == .deleteForward {
-            shortcuts[shortcutKey] = nil
+            removeShortcut()
             isRecording = false
             return .handled
         }
@@ -79,15 +88,23 @@ struct ShortcutButton: View {
             return .handled
         }
 
+        isRecording = false
+
         // One key opens one browser, so taking a key moves it here.
         let before = shortcuts
         var after = before.filter { $0.value != key }
         after[shortcutKey] = key
+
+        // The key was here already.
+        guard after != before else {
+            return .handled
+        }
+
+        undoManager?.registerChange("Record Shortcut", of: ["shortcuts"])
         shortcuts = after
         moved = before
             .first { $0.value == key && $0.key != shortcutKey }
-            .map { MovedShortcut(key: key, owner: $0.key, before: before, after: after) }
-        isRecording = false
+            .map { MovedShortcut(key: key, owner: $0.key, after: after) }
 
         return .handled
     }
@@ -139,9 +156,7 @@ struct ShortcutButton: View {
             .buttonStyle(.plain)
             .overlay(alignment: .trailing) {
                 if recordedKey != nil && isHovered {
-                    Button {
-                        shortcuts[shortcutKey] = nil
-                    } label: {
+                    Button(action: removeShortcut) {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
                     }
@@ -173,6 +188,8 @@ struct ShortcutBottomBar<Actions: View>: View {
     @AppStorage("apps") private var apps: [App] = []
     @AppStorage("browserNames") private var storedNames: [String: String] = [:]
 
+    @Environment(\.undoManager) private var undoManager
+
     /// `nil` when neither tab lists the browser that had the key, because then
     /// nothing changed on screen.
     private var notice: String? {
@@ -189,16 +206,10 @@ struct ShortcutBottomBar<Actions: View>: View {
         return "\(moved.key) was moved here from \(names.name(of: owner))."
     }
 
-    private var undo: (() -> Void)? {
-        guard notice != nil, let before = moved?.before else {
-            return nil
-        }
-
-        return { shortcuts = before }
-    }
-
     var body: some View {
-        ListBottomBar(hint: notice ?? hint, undo: undo) {
+        // The notice is gone after the next change, so the move is what Undo
+        // takes back.
+        ListBottomBar(hint: notice ?? hint, undo: notice == nil ? nil : { undoManager?.undo() }) {
             actions
         }
         .onChange(of: shortcuts) { _, shortcuts in

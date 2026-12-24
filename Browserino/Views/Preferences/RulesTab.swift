@@ -586,6 +586,8 @@ struct RulesTab: View {
     @AppStorage("apps") private var apps: [App] = []
     @AppStorage("apps_autoOpen") private var autoOpenApps: Bool = false
 
+    @Environment(\.undoManager) private var undoManager
+
     @State private var checkedLink = ""
     @State private var expanded: RowKey?
     @ObservedObject private var newRule = NewRuleSheet.shared
@@ -607,14 +609,31 @@ struct RulesTab: View {
         6 + max(0, Int((width - 660) / (TargetIcons.slot + TargetIcons.gap)))
     }
 
-    private func update(_ id: UUID, _ change: (inout Rule) -> Void) {
+    /// Lets Command-Z take back the change that comes next.
+    private func registerUndo(_ name: String) {
+        undoManager?.registerChange(name, of: ["rules", "catchallTargets", "catchallIncognito"])
+    }
+
+    private func update(_ id: UUID, undoName: String, _ change: (inout Rule) -> Void) {
         guard let index = rules.firstIndex(where: { $0.id == id }) else {
             return
         }
 
         var rule = rules[index]
         change(&rule)
+
+        // Save in the sheet also works without a change.
+        guard rule != rules[index] else {
+            return
+        }
+
+        registerUndo(undoName)
         rules[index] = rule
+    }
+
+    private func delete(_ rule: Rule) {
+        registerUndo("Delete Rule")
+        rules.removeAll { $0.id == rule.id }
     }
 
     private func rulesAbove(_ rule: Rule) -> [Rule] {
@@ -624,8 +643,9 @@ struct RulesTab: View {
     private func setTargets(_ targets: [BrowserTarget], for key: RowKey) {
         switch key {
         case .rule(let id):
-            update(id) { $0.targets = targets }
+            update(id, undoName: "Choose Browsers") { $0.targets = targets }
         case .allOtherLinks:
+            registerUndo("Choose Browsers")
             catchallTargets = targets
         }
     }
@@ -693,6 +713,7 @@ struct RulesTab: View {
     }
 
     private func move(from: Int, to: Int) {
+        registerUndo("Move Rule")
         withAnimation(.snappy(duration: 0.2)) {
             rules.move(from: from, to: to)
         }
@@ -730,7 +751,7 @@ struct RulesTab: View {
             bubble: lookup.bubble(for: targets, pickerText: "Shows the picker with all browsers."),
             isIncognito: rule.isIncognito,
             privateHelp: lookup.privateHelp(for: targets, isOn: rule.isIncognito, subject: "Matching links"),
-            toggleIncognito: { update(rule.id) { $0.isIncognito.toggle() } },
+            toggleIncognito: { update(rule.id, undoName: "Private Window") { $0.isIncognito.toggle() } },
             isExpanded: expanded == .rule(rule.id),
             toggleExpanded: { toggle(.rule(rule.id)) },
             reset: { pendingReset = .rule(rule.id) },
@@ -770,7 +791,10 @@ struct RulesTab: View {
             bubble: lookup.bubble(for: targets, pickerText: "Shows the picker with all browsers."),
             isIncognito: catchallIncognito,
             privateHelp: lookup.privateHelp(for: targets, isOn: catchallIncognito, subject: "Other links"),
-            toggleIncognito: { catchallIncognito.toggle() },
+            toggleIncognito: {
+                registerUndo("Private Window")
+                catchallIncognito.toggle()
+            },
             isExpanded: expanded == .allOtherLinks,
             toggleExpanded: { toggle(.allOtherLinks) },
             reset: { pendingReset = .allOtherLinks },
@@ -817,9 +841,10 @@ struct RulesTab: View {
     private func performReset() {
         switch pendingReset {
         case .allOtherLinks:
+            registerUndo("Clear Browsers")
             catchallTargets = []
         case .rule(let id):
-            update(id) { $0.targets = [] }
+            update(id, undoName: "Clear Browsers") { $0.targets = [] }
         case nil:
             break
         }
@@ -863,7 +888,7 @@ struct RulesTab: View {
                                         }
                                         expanded = nil
                                     },
-                                    move: { from, to in rules.move(from: from, to: to) }
+                                    move: { from, to in move(from: from, to: to) }
                                 ) { rule, index, handle in
                                     VStack(spacing: 0) {
                                         if index > 0 {
@@ -961,6 +986,7 @@ struct RulesTab: View {
                 onCancel: { newRule.isPresented = false },
                 onSave: { regex, port, portEnd in
                     let rule = Rule(regex: regex, targets: [], port: port, portEnd: portEnd)
+                    registerUndo("Add Rule")
                     rules.insert(rule, at: 0)
                     newRule.isPresented = false
 
@@ -987,6 +1013,7 @@ struct RulesTab: View {
                     copy.port = port
                     copy.portEnd = portEnd
                     let index = rules.firstIndex { $0.id == rule.id }.map { $0 + 1 } ?? rules.count
+                    registerUndo("Duplicate Rule")
                     // The open list belongs to the copy, or the next click on
                     // a browser would change the original.
                     withAnimation(.snappy(duration: 0.25)) {
@@ -1005,7 +1032,7 @@ struct RulesTab: View {
                 rulesAbove: rulesAbove(rule),
                 onCancel: { editing = nil },
                 onSave: { regex, port, portEnd in
-                    update(rule.id) {
+                    update(rule.id, undoName: "Edit Rule") {
                         $0.regex = regex
                         $0.port = port
                         $0.portEnd = portEnd
@@ -1013,7 +1040,7 @@ struct RulesTab: View {
                     editing = nil
                 },
                 onDelete: {
-                    rules.removeAll { $0.id == rule.id }
+                    delete(rule)
                     editing = nil
                 }
             )
@@ -1044,7 +1071,7 @@ struct RulesTab: View {
                 .keyboardShortcut(.defaultAction)
             Button("Delete Rule", role: .destructive) {
                 if let rule = pendingDelete {
-                    rules.removeAll { $0.id == rule.id }
+                    delete(rule)
                 }
                 pendingDelete = nil
             }

@@ -150,6 +150,8 @@ struct BrowsersTab: View {
     @AppStorage("privateArgs") private var privateArgs: [String: String] = [:]
     @AppStorage("browserNames") private var names: [String: String] = [:]
 
+    @Environment(\.undoManager) private var undoManager
+
     @State private var locationsPresented = false
     @State private var hasScanned = false
     @State private var movedShortcut: MovedShortcut?
@@ -207,8 +209,20 @@ struct BrowsersTab: View {
 
         // Writing an unchanged list would still redraw every row.
         if scanned != browsers {
+            // Undo would bring back the list before the scan.
+            undoManager?.removeAllActions()
             browsers = scanned
         }
+    }
+
+    /// Lets Command-Z take back the change that comes next.
+    private func registerUndo(_ name: String) {
+        undoManager?.registerChange(name, of: ["browsers", "hiddenBrowsers"])
+    }
+
+    private func move(from: Int, to: Int) {
+        registerUndo("Move Browser")
+        browsers.move(from: from, to: to)
     }
 
     /// What every row needs from the stored lists, read once per redraw:
@@ -235,17 +249,20 @@ struct BrowsersTab: View {
             movedShortcut: $movedShortcut,
             toggleHidden: {
                 if let index = hiddenBrowsers.firstIndex(of: browser) {
+                    registerUndo("Show Browser")
                     hiddenBrowsers.remove(at: index)
                 } else {
+                    registerUndo("Hide Browser")
                     hiddenBrowsers.append(browser)
                 }
             },
             remove: {
+                registerUndo("Remove Browser")
                 browsers.removeAll { $0 == browser }
                 hiddenBrowsers.removeAll { $0 == browser }
             },
-            moveUp: index > 0 ? { browsers.move(from: index, to: index - 1) } : nil,
-            moveDown: index < snapshot.count - 1 ? { browsers.move(from: index, to: index + 1) } : nil
+            moveUp: index > 0 ? { move(from: index, to: index - 1) } : nil,
+            moveDown: index < snapshot.count - 1 ? { move(from: index, to: index + 1) } : nil
         )
     }
 
@@ -361,7 +378,7 @@ struct BrowsersTab: View {
                         ReorderableStack(
                             items: list,
                             id: { $0 },
-                            move: { from, to in browsers.move(from: from, to: to) }
+                            move: { from, to in move(from: from, to: to) }
                         ) { browser, index, handle in
                             VStack(spacing: 0) {
                                 if index > 0 {
