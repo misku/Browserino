@@ -354,15 +354,26 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
         guard url.host()?.lowercased() == "open",
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let encodedUrl = components.queryItems?.first(where: { $0.name == "url" })?.value,
-              let decodedData = Data(base64Encoded: encodedUrl),
+              let decodedData = Data(base64Encoded: AppDelegate.normalizedBase64(encodedUrl)),
               let decodedUrlString = String(data: decodedData, encoding: .utf8),
-              let link = URL(string: decodedUrlString),
+              let link = URL(string: decodedUrlString.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = link.scheme?.lowercased(), ["http", "https"].contains(scheme)
         else {
             return nil
         }
 
         return link
+    }
+
+    /// Scripts use the letters for URLs, leave out the `=` at the end or break
+    /// the text into lines. `Data` takes only the standard form.
+    private static func normalizedBase64(_ text: String) -> String {
+        let digits = text
+            .replacing("-", with: "+")
+            .replacing("_", with: "/")
+            .filter { $0 != "=" && !$0.isWhitespace }
+
+        return digits + String(repeating: "=", count: (4 - digits.count % 4) % 4)
     }
 
     private var router: LinkRouter {
