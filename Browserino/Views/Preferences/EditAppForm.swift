@@ -90,7 +90,7 @@ struct AppForm: View {
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
 
-                Text("Leave it empty to offer the app for every link.")
+                Text("Includes subdomains, e.g. zoom.us also covers us02web.zoom.us. Leave it empty to offer the app for every link.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
