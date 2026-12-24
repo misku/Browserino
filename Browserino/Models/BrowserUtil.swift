@@ -317,7 +317,10 @@ class BrowserUtil {
         }
 
         if isIncognito, let privateArg = privateArgument(for: target, bundle: bundle) {
-            arguments.append(privateArg)
+            // Firefox takes the argument after its flag as the link, so this flag
+            // goes last.
+            let flags = separateArguments(privateArg)
+            arguments += flags.filter { !firefoxPrivateFlags.contains($0) } + flags.filter(firefoxPrivateFlags.contains)
         }
 
         // Arguments only reach an already-running browser as a forwarded command
@@ -335,7 +338,7 @@ class BrowserUtil {
 
         // Firefox takes only one link with this switch and opens the other links
         // in a normal window, so each link gets a separate start.
-        let isOneLinkPerStart = arguments.contains { ["--private-window", "-private-window"].contains($0) }
+        let isOneLinkPerStart = arguments.contains(where: firefoxPrivateFlags.contains)
         let first = isOneLinkPerStart ? Array(urls.prefix(1)) : urls
         let rest = Array(urls.dropFirst(first.count))
 
@@ -354,6 +357,21 @@ class BrowserUtil {
                     openURL(rest, target: target, isIncognito: isIncognito)
                 }
             }
+        }
+    }
+
+    private static let firefoxPrivateFlags = ["--private-window", "-private-window"]
+
+    /// The flags as a browser takes them, e.g. "--a --b=two words -P name" as
+    /// "--a", "--b=two words", "-P" and "name". A value can have spaces, so only
+    /// a "-" after a space starts the next flag.
+    static func separateArguments(_ flags: String) -> [String] {
+        flags.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: /\s+(?=-)/).flatMap { flag in
+            let parts = flag.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+
+            return parts[0].contains("=")
+                ? [String(flag)]
+                : parts.map { $0.trimmingCharacters(in: .whitespaces) }
         }
     }
 
