@@ -212,7 +212,7 @@ struct RuleForm: View {
 
                             Toggle(isOn: rangeCheckbox) {
                                 Text("to")
-                                    .foregroundStyle(isRange ? .primary : .tertiary)
+                                    .foregroundStyle(isRange ? .primary : .secondary)
                             }
                             .toggleStyle(.checkbox)
                             .accessibilityLabel("Port range")

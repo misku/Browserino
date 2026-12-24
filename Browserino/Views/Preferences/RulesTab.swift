@@ -170,7 +170,7 @@ private struct BrowserCheckbox: View {
                 if isHidden {
                     Image(systemName: "eye.slash")
                         .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
             .contentShape(Rectangle())

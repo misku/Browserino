@@ -79,7 +79,7 @@ private struct BrowserRow: View {
                 if let flagRow {
                     Text("Same as row \(flagRow)")
                         .font(.callout)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .frame(width: BrowserColumns.flag, alignment: .leading)
                         .help("The private flag belongs to the browser, so every profile row shares it.")
                 } else {
@@ -96,10 +96,20 @@ private struct BrowserRow: View {
                     TextField(
                         "Private flag",
                         text: $privateArg,
-                        prompt: Text(isSafari ? "Not supported" : knownFlag ?? "None known")
+                        prompt: Text(isSafari ? "Not supported" : knownFlag == nil ? "None known" : "")
                     )
                     .accessibilityLabel("Private flag for \(bundle.appDisplayName)")
                     .textFieldStyle(.roundedBorder)
+                    .overlay(alignment: .leading) {
+                        // The known flag is in use, but the gray of a prompt is
+                        // too faint for it, and a prompt ignores other colors.
+                        if privateArg.isEmpty, let knownFlag {
+                            Text(knownFlag)
+                                .foregroundStyle(.secondary)
+                                .padding(.leading, 11)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .font(.body.monospaced())
                     .frame(width: BrowserColumns.flag)
                     .disabled(isSafari)

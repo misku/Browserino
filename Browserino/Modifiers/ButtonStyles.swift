@@ -236,7 +236,7 @@ struct ReorderHandle: View {
     var body: some View {
         Image(systemName: "line.3.horizontal")
             .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(isDragging ? .secondary : .tertiary)
+            .foregroundStyle(isDragging ? .primary : .secondary)
             .frame(width: 16, height: 28)
             .accessibilityHidden(true)
             .overlay {
