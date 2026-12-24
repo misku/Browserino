@@ -23,8 +23,10 @@ struct BrowserTarget: Codable, Hashable {
 
     /// The open panel hands back "Foo.app/" where Launch Services says
     /// "Foo.app", so the same browser could count as two. The path settles it.
+    /// Safari has two paths too: `/Applications/Safari.app` is a symlink to the
+    /// path that Launch Services says.
     private var appPath: String {
-        app.standardizedFileURL.path
+        app.resolvingSymlinksInPath().path
     }
 
     static func == (lhs: BrowserTarget, rhs: BrowserTarget) -> Bool {
