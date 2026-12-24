@@ -951,6 +951,8 @@ struct RulesTab: View {
                 setTargets((current + [target]).ordered(like: browsers), for: key)
             }
         }
+        .fileDialogDefaultDirectory(URL(fileURLWithPath: "/Applications"))
+        .fileDialogConfirmationLabel("Choose")
         .sheet(isPresented: $addPresented) {
             RuleForm(
                 original: nil,

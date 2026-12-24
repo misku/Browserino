@@ -200,6 +200,8 @@ struct AppForm: View {
                 target = BrowserTarget(app: url)
             }
         }
+        .fileDialogDefaultDirectory(URL(fileURLWithPath: "/Applications"))
+        .fileDialogConfirmationLabel("Choose")
         .confirmationDialog(
             "Delete this app?",
             isPresented: $confirmDelete
