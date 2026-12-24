@@ -129,6 +129,8 @@ A rule's **Regex Pattern** is a regular expression, matched anywhere in the full
 
 The rule sheet has a **Test Links** box: paste links, one per line, and each shows a check if the rule would take it. A rule can also require a **port** or a range of ports. Leave the port empty for any port. For a range, tick **to** and enter the last port, e.g. 3000 to 3010, both included. Links without a port count as 80 for http and 443 for https.
 
+Some patterns need minutes for a long link. Browserino stops after 0.2 seconds and shows the picker for this link. The rule sheet marks a test link that takes too long.
+
 A rule is marked **Never used** when no link can reach it, because:
 
 - the pattern isn't a valid regular expression,
@@ -166,7 +168,7 @@ Chrome, Brave, Edge, Vivaldi, Arc, Opera and other Chromium browsers with severa
 
 ### Firefox containers
 
-Each container in your default Firefox profile appears as its own row, such as **Firefox: Work**, with the container's colour and icon on the Firefox icon. Firefox itself can't be asked to open a container, so Browserino relies on the free extension [Open external links in a container](https://addons.mozilla.org/en-US/firefox/addon/open-url-in-container/). The Browsers tab shows whether it's installed and offers a **Get Extension…** button. Firefox's built-in containers (Personal, Work, Banking, Shopping) are matched by their English names. A private window can't use a container, so a private open uses a normal private window. Firefox only lets the extension open web links, so a `file://` or other non-web link sent to a container opens in a normal Firefox tab. Zen, LibreWolf and Waterfox are supported the same way.
+Each container in your default Firefox profile appears as its own row, such as **Firefox: Work**, with the container's colour and icon on the Firefox icon. Firefox itself can't be asked to open a container, so Browserino relies on the free extension [Open external links in a container](https://addons.mozilla.org/en-US/firefox/addon/open-url-in-container/). The Browsers tab shows whether it's installed and offers a **Get Extension…** button. Firefox's built-in containers (Personal, Work, Banking, Shopping) are matched by their English names. A private window can't use a container, so a private open uses a normal private window. Firefox only lets the extension open web links, so a `file://` or other non-web link sent to a container opens in a normal Firefox tab. Zen, LibreWolf, Floorp and Waterfox are supported the same way.
 
 ## Apps
 
@@ -177,7 +179,7 @@ An App opens links to a host in a specific app, such as `zoom.us` in Zoom. Match
 - **Default browser**: shows whether Browserino is the default, with a **Make Default** button.
 - **Picker**: show Apps above browsers, open App links without asking, close the picker after copying the link, and the copy shortcut.
 - **Startup**: show Browserino in the menu bar, and open it at login. When the menu bar icon is hidden, open Browserino from Applications to get back to Settings.
-- **Settings**: **Export…** saves your settings to a file. **Import…** replaces them with a file's, after checking every setting first; settings the file doesn't have go back to their defaults. **Reset…** erases all settings except "Open at login" and the default browser, after a confirmation.
+- **Settings**: **Export…** saves your settings to a file. **Import…** replaces them with a file's, after checking every setting first; settings the file doesn't have go back to their defaults. The import leaves out private flags that Browserino doesn't know, and a message names the browsers. **Reset…** erases all settings except "Open at login" and the default browser, after a confirmation.
 
 ## The browserino:// scheme
 
@@ -199,7 +201,7 @@ The test links you type in a rule stay in Browserino's settings on this Mac unti
 
 - SwiftUI with an AppKit app delegate, Swift 6, macOS 14 deployment target.
 - Every push is built by GitHub Actions on a macOS 26 runner. A failed build lists its first compiler errors as annotations on the run.
-- Pushing a tag such as `v2.0.0` builds the app and publishes it on a GitHub Release.
+- Pushing a tag such as `v2.0.0` builds the app and publishes it on a GitHub Release. The build stops when the tag and the version in the project differ.
 
 ## Credits
 
