@@ -581,6 +581,8 @@ struct RulesTab: View {
     /// flag: SwiftUI clears that before it reports the choice.
     @State private var otherAppDestination: RowKey?
     @State private var otherAppPresented = false
+    /// The row the list scrolls to, for a rule that was just added.
+    @State private var scrollTarget: RowKey?
     @State private var width: CGFloat = 660
 
     /// Six icons fit next to a readable pattern at the narrowest window; every
@@ -861,6 +863,14 @@ struct RulesTab: View {
                         }
                     }
                 }
+                .onChange(of: scrollTarget) { _, row in
+                    if let row {
+                        withAnimation(.snappy(duration: 0.25)) {
+                            scrollViewProxy.scrollTo(row, anchor: .top)
+                        }
+                        scrollTarget = nil
+                    }
+                }
             }
 
             ListBottomBar(hint: "Drag a rule by its handle to reorder. The first matching rule wins, and All Other Links takes the rest.") {
@@ -929,6 +939,7 @@ struct RulesTab: View {
                     withAnimation(.snappy(duration: 0.25)) {
                         expanded = .rule(rule.id)
                     }
+                    scrollTarget = .rule(rule.id)
                 }
             )
         }
