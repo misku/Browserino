@@ -10,6 +10,8 @@ import SwiftUI
 struct PromptItem: View {
     var target: BrowserTarget
     var title: String
+    /// Shown at the end of the row, e.g. "normal window".
+    var note: String? = nil
     var shortcut: String?
     /// Called with whether Shift asked for the other window kind. Each way in
     /// says so itself: the live modifier state can miss a Shift that was part
@@ -40,6 +42,13 @@ struct PromptItem: View {
                     .lineLimit(1)
 
                 Spacer(minLength: 8)
+
+                if let note {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                }
 
                 if let shortcut, keyEquivalent != nil {
                     // Drawn like a key on the keyboard, which is what it is.

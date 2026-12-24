@@ -537,16 +537,26 @@ private struct BrowserLookup {
             ? "\(subject) open in a private window. Click to turn it off."
             : "Click to open \(subject.lowercased()) in a private window."
 
+        guard isOn, let warning = privateWarning(for: targets) else {
+            return summary
+        }
+
+        return "\(summary)\n\(warning)"
+    }
+
+    /// Names the browsers that open links in a normal window although the hand
+    /// is on, `nil` when all of them can open a private window.
+    @MainActor
+    func privateWarning(for targets: [BrowserTarget]) -> String? {
         let unsupported = targets
             .filter { Bundle(url: $0.app) != nil && BrowserUtil.privateArgument(for: $0) == nil }
             .map { $0.displayName(using: names) }
 
-        guard isOn, !unsupported.isEmpty else {
-            return summary
+        guard !unsupported.isEmpty else {
+            return nil
         }
 
-        return summary + "\n" + unsupported.joined(separator: ", ")
-            + " can't be asked for a private window and opens normally."
+        return "\(unsupported.formatted(.list(type: .and))) can't open a private window, so links open in a normal window there."
     }
 }
 
@@ -682,7 +692,8 @@ struct RulesTab: View {
             reset: { pendingReset = .rule(rule.id) },
             warning: isUnreachable
                 ? "Never used: a rule above matches every link. Use All Other Links instead."
-                : isShadowed ? "Never used: a rule above has the same pattern and port." : nil,
+                : isShadowed ? "Never used: a rule above has the same pattern and port."
+                : rule.isIncognito ? lookup.privateWarning(for: rule.targets) : nil,
             chooser: BrowserChooser(
                 heading: "Open matching links in",
                 lastOneHelp: "A rule needs at least one browser. Use Reset to show the picker instead.",
@@ -719,7 +730,9 @@ struct RulesTab: View {
             isExpanded: expanded == .allOtherLinks,
             toggleExpanded: { toggle(.allOtherLinks) },
             reset: { pendingReset = .allOtherLinks },
-            warning: isUnreachable ? "Never used: a rule above matches every link." : nil,
+            warning: isUnreachable
+                ? "Never used: a rule above matches every link."
+                : catchallIncognito ? lookup.privateWarning(for: catchallTargets) : nil,
             chooser: BrowserChooser(
                 heading: "Open other links in",
                 lastOneHelp: "Keep at least one browser here, or use Reset to show the picker for all other links.",

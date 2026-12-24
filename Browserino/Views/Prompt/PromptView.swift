@@ -108,6 +108,51 @@ struct PromptView: View {
         }
     }
 
+    /// Says when a choice opens a private window.
+    @ViewBuilder private var windowKind: some View {
+        if offer.isIncognito {
+            HStack(spacing: 6) {
+                Image(systemName: "hand.raised.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+
+                Text("Private window")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            .help("This rule opens a private window. Hold Shift for a normal one.")
+        }
+    }
+
+    /// The links the picker asks about. A click copies them.
+    @ViewBuilder private var linksButton: some View {
+        if let linksLabel {
+            Button(action: {
+                let pasteboard = NSPasteboard.general
+                pasteboard.declareTypes([.string], owner: nil)
+                pasteboard.setString(linksText, forType: .string)
+
+                if closeAfterCopy {
+                    close()
+                }
+            }) {
+                Text(linksLabel)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(
+                KeyEquivalent("c"),
+                modifiers: alternativeShortcut ? [.command] : [.command, .option]
+            )
+            .help("\(linksText)\nClick or press \(alternativeShortcut ? "⌘C" : "⌥⌘C") to copy the \(request.links.count == 1 ? "link" : "links").")
+        }
+    }
+
     var body: some View {
         let appList = offer.apps
         let browserList = browsers
@@ -145,6 +190,8 @@ struct PromptView: View {
                             PromptItem(
                                 target: browser,
                                 title: browser.displayName(using: nameMap),
+                                note: offer.isIncognito && BrowserUtil.privateArgument(for: browser) == nil
+                                    ? "normal window" : nil,
                                 shortcut: shortcut(for: browser)
                             ) { withShift in
                                 openUrls(in: browser, isIncognito: offer.isIncognito != withShift)
@@ -249,37 +296,16 @@ struct PromptView: View {
 
             Divider()
 
-            HStack(spacing: 6) {
-                if offer.isIncognito {
-                    Image(systemName: "hand.raised.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .help("This rule opens a private window. Hold Shift for a normal one.")
-                        .accessibilityLabel("Private window")
+            // The window kind goes above the links when both don't fit in a line.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    windowKind
+                    linksButton
                 }
 
-                if let linksLabel {
-                    Button(action: {
-                        let pasteboard = NSPasteboard.general
-                        pasteboard.declareTypes([.string], owner: nil)
-                        pasteboard.setString(linksText, forType: .string)
-
-                        if closeAfterCopy {
-                            close()
-                        }
-                    }) {
-                        Text(linksLabel)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(
-                        KeyEquivalent("c"),
-                        modifiers: alternativeShortcut ? [.command] : [.command, .option]
-                    )
-                    .help("\(linksText)\nClick or press \(alternativeShortcut ? "⌘C" : "⌥⌘C") to copy the \(request.links.count == 1 ? "link" : "links").")
+                VStack(spacing: 4) {
+                    windowKind
+                    linksButton
                 }
             }
             .frame(maxWidth: .infinity)
