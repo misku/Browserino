@@ -22,8 +22,17 @@ extension URL {
             return true
         }
 
-        guard let urlHost = self.host()?.lowercased() else { return false }
-        let appHost = configuredHost.lowercased()
+        guard let urlHost = self.host(percentEncoded: false)?.comparableHost else { return false }
+        let appHost = configuredHost.comparableHost
         return urlHost == appHost || urlHost.hasSuffix("." + appHost)
+    }
+}
+
+private extension String {
+    /// Browsers open the same site for github.com, GitHub.com and github.com.
+    /// with a dot at the end.
+    var comparableHost: String {
+        let host = lowercased()
+        return host.hasSuffix(".") ? String(host.dropLast()) : host
     }
 }
