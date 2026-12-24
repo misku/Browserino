@@ -166,7 +166,19 @@ struct Rule: Hashable, Codable, Identifiable {
             return .no
         }
 
-        return compiledRegex.search(url.absoluteString, within: limit)
+        let answer = compiledRegex.search(url.absoluteString, within: limit)
+
+        // Browsers open https://example.com as https://example.com/, so a
+        // pattern that ends the host with a slash takes both.
+        guard answer == .no, url.host() != nil, url.path().isEmpty,
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else {
+            return answer
+        }
+
+        components.path = "/"
+
+        return components.string.map { compiledRegex.search($0, within: limit) } ?? answer
     }
 
     /// Unrelated links: different schemes, hosts, ports, paths, queries and
