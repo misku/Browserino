@@ -168,7 +168,9 @@ class BrowserUtil {
         var placed: Set<BrowserTarget> = []
 
         for old in oldBrowsers {
-            if discoveredTargets.contains(old) {
+            // An app that isn't on the disk can be in the middle of an update, or
+            // its disk isn't connected. The row stays until the user removes it.
+            if discoveredTargets.contains(old) || !FileManager.default.fileExists(atPath: old.app.path) {
                 if placed.insert(old).inserted {
                     merged.append(old)
                 }
