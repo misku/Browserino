@@ -39,13 +39,15 @@ You need Xcode 26 or later.
 git clone https://github.com/misku/Browserino.git
 cd Browserino
 xcodebuild build -project Browserino.xcodeproj -target Browserino -configuration Release
+codesign --force --options runtime --sign - build/Release/Browserino.app
 ```
 
-The app is built into `build/Release/Browserino.app`. You can also open `Browserino.xcodeproj` in Xcode and run it from there.
+The app is built into `build/Release/Browserino.app`. The last command signs the app, because the project builds it without a valid signature. You can also open `Browserino.xcodeproj` in Xcode and run it from there.
 
 ### Requirements
 
 - macOS 14 Sonoma or later.
+- A Mac with Apple silicon for the download. On an Intel Mac, build from source.
 - Firefox containers need the free Firefox extension [Open external links in a container](https://addons.mozilla.org/en-US/firefox/addon/open-url-in-container/).
 
 ### Note for users of the original app
