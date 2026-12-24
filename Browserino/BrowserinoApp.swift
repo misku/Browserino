@@ -52,6 +52,7 @@ final class SettingsTabViewController: NSTabViewController {
         HoverBubble.shared.hideAll()
 
         lastPane = selectedTabViewItemIndex
+        view.window?.makeFirstResponder(nil)
     }
 }
 
@@ -234,6 +235,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         preferencesWindow!.makeKeyAndOrderFront(nil)
         preferencesWindow!.orderFrontRegardless()
+
+        // AppKit gives the focus to the first control. In Browsers that is a
+        // name with all of its text selected, which the next key would replace.
+        preferencesWindow!.makeFirstResponder(nil)
     }
 
     @objc func preferencesWindowWillClose(_ notification: Notification) {
