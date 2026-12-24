@@ -606,6 +606,10 @@ struct RulesTab: View {
         rules[index] = rule
     }
 
+    private func rulesAbove(_ rule: Rule) -> [Rule] {
+        Array(rules.prefix { $0.id != rule.id })
+    }
+
     private func setTargets(_ targets: [BrowserTarget], for key: RowKey) {
         switch key {
         case .rule(let id):
@@ -968,6 +972,7 @@ struct RulesTab: View {
         .sheet(item: $duplicating) { rule in
             RuleForm(
                 original: rule,
+                rulesAbove: rulesAbove(rule) + [rule],
                 onCancel: { duplicating = nil },
                 onSave: { regex, port, portEnd in
                     // Browsers and private setting come along; the copy
@@ -993,6 +998,7 @@ struct RulesTab: View {
         .sheet(item: $editing) { rule in
             RuleForm(
                 original: rule,
+                rulesAbove: rulesAbove(rule),
                 onCancel: { editing = nil },
                 onSave: { regex, port, portEnd in
                     update(rule.id) {

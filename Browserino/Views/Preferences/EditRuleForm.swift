@@ -11,6 +11,8 @@ import SwiftUI
 /// live in the rule's row, where they can be changed without opening a sheet.
 struct RuleForm: View {
     let original: Rule?
+    /// The rules that get a link before this one.
+    var rulesAbove: [Rule] = []
     let onCancel: () -> Void
     let onSave: (_ regex: String, _ port: Int?, _ portEnd: Int?) -> Void
     var onDelete: (() -> Void)? = nil
@@ -89,21 +91,56 @@ struct RuleForm: View {
         !patternIsEmpty && Rule.compile(pattern) != nil && portIsValid
     }
 
-    /// Each test link and whether this rule, port included, would take it.
-    private var testResults: [(link: String, matches: Bool)] {
+    private enum TestResult: Equatable {
+        case taken
+        case takenAbove(by: Rule)
+        case noMatch
+    }
+
+    /// What this rule, port included, would do with each test link.
+    private var testResults: [(link: String, result: TestResult)] {
         let rule = Rule(regex: pattern, targets: [], port: parsedPort, portEnd: parsedPortEnd)
 
         return testUrls
             .split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-            .map { link -> (link: String, matches: Bool) in
-                guard canSave, let url = URL(string: link) else {
-                    return (link, false)
+            .map { link in
+                guard !patternIsEmpty, let url = URL(string: link), rule.matches(url) else {
+                    return (link, .noMatch)
                 }
 
-                return (link, rule.matches(url))
+                return (link, rulesAbove.first { $0.matches(url) }.map { .takenAbove(by: $0) } ?? .taken)
             }
+    }
+
+    private func testRow(_ link: String, _ result: TestResult) -> some View {
+        let (symbol, value) = switch result {
+        case .taken: ("checkmark.circle.fill", "Matches")
+        case .takenAbove: ("arrow.up.circle", "Taken by a rule above")
+        case .noMatch: ("minus.circle", "No match")
+        }
+
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: symbol)
+                .foregroundStyle(result == .taken ? Color.green : Color.secondary)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(link)
+                    .font(.callout.monospaced())
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(result == .noMatch ? .secondary : .primary)
+
+                if case .takenAbove(let rule) = result {
+                    Text("Matches, but the rule \(rule.title) above takes it first.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(value)
     }
 
     var body: some View {
@@ -174,24 +211,19 @@ struct RuleForm: View {
                         .scrollContentBackground(.hidden)
                         .frame(height: 64)
 
-                    ForEach(Array(testResults.enumerated()), id: \.offset) { _, result in
-                        HStack(spacing: 6) {
-                            Image(systemName: result.matches ? "checkmark.circle.fill" : "minus.circle")
-                                .foregroundStyle(result.matches ? Color.green : Color.secondary)
-
-                            Text(result.link)
-                                .font(.callout.monospaced())
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .foregroundStyle(result.matches ? .primary : .secondary)
+                    if patternIsEmpty || canSave {
+                        ForEach(Array(testResults.enumerated()), id: \.offset) { _, test in
+                            testRow(test.link, test.result)
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityValue(result.matches ? "Matches" : "No match")
+                    } else {
+                        Text("Fix the pattern or the port to see results.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("Test Links")
                 } footer: {
-                    Text("One link per line. A check means this rule would take the link.")
+                    Text("One link per line. A check means this rule takes the link. An arrow means a rule above takes it first.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
