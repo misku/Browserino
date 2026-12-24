@@ -306,12 +306,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
     }
     
     func application(_ application: NSApplication, open urls: [URL]) {
-        // General's Reset empties the browser list until the next scan, and a
-        // picker needs the list for its rows.
-        if browsers.isEmpty {
-            browsers = BrowserUtil.loadBrowsers(oldBrowsers: [])
-        }
-
         // Links for the same place open together, so three links for a private
         // rule get one private window.
         let router = self.router
@@ -437,10 +431,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
         let request = waitingPickers.removeFirst()
         let offer = request.offer
 
-        let hidden = hiddenBrowsers
-        let offeredBrowsers = offer.targets ?? browsers.filter {
-            !hidden.contains($0) && $0.isInstalled
+        // A picker needs rows, and the browsers in the list can be gone.
+        if !browsers.contains(where: \.isInstalled) {
+            BrowserUtil.updateBrowsers()
         }
+
+        let hidden = hiddenBrowsers
+        let installed = browsers.filter(\.isInstalled)
+        let visible = installed.filter { !hidden.contains($0) }
+
+        // With all browsers hidden, the picker shows them, because the link
+        // would be lost without a picker.
+        let offeredBrowsers = offer.targets ?? (visible.isEmpty && offer.apps.isEmpty ? installed : visible)
 
         // A picker with no rows can only be dismissed, so with nothing to
         // offer the user goes to Settings.

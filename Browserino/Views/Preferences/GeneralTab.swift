@@ -160,7 +160,7 @@ enum SettingsBackup {
 
     /// Replaces, not merges: a setting that the backup doesn't have goes back
     /// to its default, so nothing from before keeps routing links.
-    static func replaceSettings(with file: PendingImport) {
+    @MainActor static func replaceSettings(with file: PendingImport) {
         let defaults = UserDefaults.standard
 
         for key in settings.map(\.key) {
@@ -170,6 +170,9 @@ enum SettingsBackup {
                 defaults.removeObject(forKey: key)
             }
         }
+
+        // The file can be from another Mac, which has other browsers.
+        BrowserUtil.updateBrowsers()
     }
 }
 
