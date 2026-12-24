@@ -38,6 +38,8 @@ struct PromptView: View {
     @State private var selected = 0
     @State private var isShiftDown = false
     @State private var modifierMonitor: Any?
+    /// Set for a moment after the links were copied.
+    @State private var copiedAt: Date?
     @FocusState private var focused: Bool
 
     private var offer: PickerOffer {
@@ -82,6 +84,10 @@ struct PromptView: View {
         case 2: return "\(host) and 1 more link"
         default: return "\(host) and \(request.links.count - 1) more links"
         }
+    }
+
+    private var copiedLabel: String {
+        request.links.count == 1 ? "Link copied" : "Links copied"
     }
 
     private var linksText: String {
@@ -146,15 +152,29 @@ struct PromptView: View {
                 pasteboard.declareTypes([.string], owner: nil)
                 pasteboard.setString(linksText, forType: .string)
 
+                AccessibilityNotification.Announcement(copiedLabel).post()
+
                 if closeAfterCopy {
                     close()
+                } else {
+                    copiedAt = .now
                 }
             }) {
-                Text(linksLabel)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                ZStack {
+                    // Keeps its place below "Link copied", so that the footer
+                    // doesn't jump.
+                    Text(linksLabel)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .opacity(copiedAt == nil ? 1 : 0)
+
+                    if copiedAt != nil {
+                        Label(copiedLabel, systemImage: "checkmark")
+                            .fixedSize()
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             .keyboardShortcut(
@@ -331,6 +351,11 @@ struct PromptView: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            .task(id: copiedAt) {
+                if copiedAt != nil, (try? await Task.sleep(for: .seconds(1.5))) != nil {
+                    copiedAt = nil
+                }
+            }
         }
         .padding(12)
         .frame(
