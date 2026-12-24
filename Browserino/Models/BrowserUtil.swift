@@ -17,6 +17,7 @@ class BrowserUtil {
     @StoredDefault("shortcuts") private static var shortcuts: [String: String] = [:]
     @StoredDefault("browserNames") private static var names: [String: String] = [:]
     @StoredDefault("hiddenBrowsers") private static var hiddenBrowsers: [BrowserTarget] = []
+    @StoredDefault("browsers") private static var browsers: [BrowserTarget] = []
 
     /// The browsers that macOS knows, without Browserino.
     private static func knownBrowsers() -> [URL] {
@@ -47,6 +48,11 @@ class BrowserUtil {
         return knownBrowsers().filter {
             isApp($0, in: directory) || ($0 == safari && directory.directoryPath == "/Applications")
         }.count
+    }
+
+    /// Looks for browsers and updates the list in the settings.
+    static func updateBrowsers() {
+        browsers = loadBrowsers(oldBrowsers: browsers)
     }
 
     static func loadBrowsers(

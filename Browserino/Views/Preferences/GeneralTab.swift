@@ -285,6 +285,9 @@ struct GeneralTab: View {
             defaults.removeObject(forKey: key)
         }
 
+        // The Rules tab offers the browsers of the list.
+        BrowserUtil.updateBrowsers()
+
         result = (.reset, "All settings were reset")
     }
     

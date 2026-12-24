@@ -120,12 +120,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
             shortcuts = validShortcuts
         }
         
-        if UserDefaults.standard.object(forKey: "browsers") == nil {
+        let isFirstStart = UserDefaults.standard.object(forKey: "browsers") == nil
+
+        // Splits browsers into their profile rows, and carries their shortcuts
+        // over, before the first pop-up rather than on the first Preferences visit.
+        BrowserUtil.updateBrowsers()
+
+        if isFirstStart {
             openPreferences()
-        } else {
-            // Splits browsers into their profile rows, and carries their shortcuts
-            // over, before the first pop-up rather than on the first Preferences visit.
-            browsers = BrowserUtil.loadBrowsers(oldBrowsers: browsers)
         }
     }
 
