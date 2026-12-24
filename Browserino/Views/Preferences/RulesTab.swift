@@ -435,9 +435,9 @@ private struct RuleRow: View {
                 IconButton(
                     systemImage: "arrow.counterclockwise",
                     help: targets.isEmpty
-                        ? "Already shows the picker with all browsers"
-                        : "Show the picker with all browsers instead of the chosen ones",
-                    label: "Show picker",
+                        ? "No browsers chosen. The picker shows all browsers."
+                        : "Clear the chosen browsers, so that the picker shows all browsers",
+                    label: "Clear browsers",
                     action: reset
                 )
                 .disabled(targets.isEmpty)
@@ -668,7 +668,7 @@ struct RulesTab: View {
             handle: handle.addingMenu([
                 .action("Edit Rule…") { editing = rule },
                 .action("Duplicate Rule…") { duplicating = rule },
-                .action("Show Picker…", isEnabled: !rule.showsPicker) { pendingReset = .rule(rule.id) },
+                .action("Clear Browsers…", isEnabled: !rule.showsPicker) { pendingReset = .rule(rule.id) },
                 .action("Delete Rule…") { pendingDelete = rule },
             ]),
             onEdit: { editing = rule },
@@ -682,10 +682,7 @@ struct RulesTab: View {
             iconCap: iconCap,
             number: lookup.number(of:),
             name: lookup.name(of:),
-            bubble: lookup.bubble(
-                for: rule.targets,
-                pickerText: "Shows the picker with all browsers, as if no rule matched."
-            ),
+            bubble: lookup.bubble(for: rule.targets, pickerText: "Shows the picker with all browsers."),
             isIncognito: rule.isIncognito,
             privateHelp: lookup.privateHelp(for: rule.targets, isOn: rule.isIncognito, subject: "Matching links"),
             toggleIncognito: { update(rule.id) { $0.isIncognito.toggle() } },
@@ -698,7 +695,7 @@ struct RulesTab: View {
                 : rule.isIncognito ? lookup.privateWarning(for: rule.targets) : nil,
             chooser: BrowserChooser(
                 heading: "Open matching links in",
-                lastOneHelp: "A rule needs at least one browser. Use Reset to show the picker instead.",
+                lastOneHelp: "A rule needs at least one browser. Use Clear Browsers to show the picker instead.",
                 browsers: lookup.browsers,
                 hidden: lookup.hidden,
                 names: lookup.names,
@@ -737,7 +734,7 @@ struct RulesTab: View {
                 : catchallIncognito ? lookup.privateWarning(for: catchallTargets) : nil,
             chooser: BrowserChooser(
                 heading: "Open other links in",
-                lastOneHelp: "Keep at least one browser here, or use Reset to show the picker for all other links.",
+                lastOneHelp: "Keep at least one browser here, or use Clear Browsers to show the picker for all other links.",
                 browsers: lookup.browsers,
                 hidden: lookup.hidden,
                 names: lookup.names,
@@ -757,17 +754,17 @@ struct RulesTab: View {
 
     private var resetTitle: String {
         pendingReset == .allOtherLinks
-            ? "Show the picker for all other links?"
-            : "Show the picker for this rule?"
+            ? "Clear the browsers for All Other Links?"
+            : "Clear this rule's browsers?"
     }
 
     private var resetMessage: String {
         switch pendingReset {
         case .allOtherLinks:
-            return "Links no rule matches will show the picker with all browsers. Your choice of \(browserCount(catchallTargets.count)) will be cleared."
+            return "Links that no rule matches will show the picker with all browsers. Your choice of \(browserCount(catchallTargets.count)) will be cleared."
         case .rule(let id):
             let rule = rules.first { $0.id == id }
-            return "Links matching \(rule?.regex ?? "this rule") will show the picker with all browsers, as if no rule existed. Your choice of \(browserCount(rule?.targets.count ?? 0)) will be cleared."
+            return "Links matching \(rule?.regex ?? "this rule") will show the picker with all browsers. Your choice of \(browserCount(rule?.targets.count ?? 0)) will be cleared."
         case nil:
             return ""
         }
@@ -995,7 +992,7 @@ struct RulesTab: View {
         ) {
             Button("Cancel", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
-            Button("Show Picker", role: .destructive) {
+            Button("Clear Browsers", role: .destructive) {
                 performReset()
             }
         } message: {

@@ -10,7 +10,7 @@ Browserino is a small, native browser picker for macOS, written in SwiftUI. Set 
 
 - **Rules can name several browsers.** One browser opens the link directly; two or more show the picker with only those. A rule can also simply show the full picker.
 - **All Other Links**: a fixed last rule for every link no rule matched.
-- **Choose a rule's browsers inline.** Each rule row has a checkbox list of your browsers, a private window toggle, and a Reset button.
+- **Choose a rule's browsers inline.** Each rule row has a checkbox list of your browsers, a private window toggle, and a Clear Browsers button.
 - **Firefox containers**: each container in your default Firefox profile is a browser of its own.
 - **A redesigned Settings window**: native toolbar tabs, drag handles, tooltips on every button, and clearer forms.
 - **Private windows work out of the box** with the known flags of Chrome, Brave, Edge, Firefox and others.
@@ -84,18 +84,18 @@ A rule sends links that match a pattern to the browsers you choose. Rules are tr
 
 Each rule row shows:
 
-- a **drag handle** to reorder the rule. Right-click the handle for Move Up, Move Down, Move to Top, Move to Bottom, Edit Rule, Show Picker and Delete Rule.
+- a **drag handle** to reorder the rule. Right-click the handle for Move Up, Move Down, Move to Top, Move to Bottom, Edit Rule, Clear Browsers and Delete Rule.
 - an **edit button** (or click the pattern) to change the pattern and port.
 - the rule's **browsers** as icons, with each browser's number from the Browsers tab underneath. Hover over them to see their names.
 - a **private window** toggle (the hand).
-- a **Reset** button, which clears the chosen browsers so the rule shows the full picker.
+- a **Clear Browsers** button, which clears the chosen browsers so that the rule shows the full picker.
 - a **chevron** that opens the rule's list of browsers. Check the ones the rule should use.
 
 What a matching link does depends on the rule's browsers:
 
 | Browsers | Result |
 |---|---|
-| None (after Reset, or a new rule) | The full picker, as if no rule matched, except that All Other Links is skipped |
+| None (a new rule, or after Clear Browsers) | The full picker, as if no rule matched, except that All Other Links is skipped |
 | One installed | Opens directly in that browser |
 | Two or more installed | The picker with only those browsers, in Browsers order |
 | None of them installed | The full picker |
