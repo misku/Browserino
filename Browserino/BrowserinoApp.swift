@@ -421,7 +421,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
 
         let hidden = hiddenBrowsers
         let offeredBrowsers = offer.targets ?? browsers.filter {
-            !hidden.contains($0) && Bundle(url: $0.app) != nil
+            !hidden.contains($0) && $0.isInstalled
         }
 
         // A picker with no rows can only be dismissed, so with nothing to

@@ -88,7 +88,7 @@ struct LinkRouter {
     /// browser row.
     func matchingApps(for link: URL) -> [App] {
         apps.filter {
-            link.matchesHost($0.host) && !browsers.contains($0.target) && Bundle(url: $0.app) != nil
+            link.matchesHost($0.host) && !browsers.contains($0.target) && $0.target.isInstalled
         }
     }
 
@@ -96,7 +96,7 @@ struct LinkRouter {
     private func installedInOrder(_ targets: [BrowserTarget]) -> [BrowserTarget] {
         targets
             .withoutDuplicates
-            .filter { Bundle(url: $0.app) != nil }
+            .filter(\.isInstalled)
             .ordered(like: browsers)
     }
 }

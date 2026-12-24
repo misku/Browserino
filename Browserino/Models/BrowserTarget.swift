@@ -56,6 +56,12 @@ struct BrowserTarget: Codable, Hashable {
         )
     }
 
+    /// `Bundle(url:)` keeps answering for an app that was removed while Browserino
+    /// is running, so the disk has to be asked too.
+    var isInstalled: Bool {
+        FileManager.default.fileExists(atPath: app.path) && Bundle(url: app) != nil
+    }
+
     /// Shortcuts and names are stored per target. Plain targets keep using the
     /// bare bundle identifier so shortcuts recorded before profiles still
     /// resolve.

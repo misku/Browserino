@@ -220,7 +220,7 @@ class BrowserUtil {
     static func openURL(_ urls: [URL], target: BrowserTarget, isIncognito: Bool, links: [URL]? = nil) {
         let links = links ?? urls
 
-        guard let bundle = Bundle(url: target.app) else {
+        guard target.isInstalled, let bundle = Bundle(url: target.app) else {
             // Later, because an open picker closes right after this call.
             Task {
                 askAgain(links, isIncognito, false)
