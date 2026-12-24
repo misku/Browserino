@@ -268,7 +268,15 @@ extension Rule {
     /// only when that is certain: both have the same pattern, or this pattern is
     /// plain text and the other pattern contains it.
     func takesEveryLink(of other: Rule) -> Bool {
-        includesPorts(of: other) && (regex == other.regex || (isPlainText && other.alwaysContains(regex)))
+        includesPorts(of: other) && (hasSamePattern(as: other) || (isPlainText && other.alwaysContains(regex)))
+    }
+
+    /// Letter case doesn't matter in a match, but it can matter in the syntax,
+    /// e.g. `\S` and `\s`, `[A-z]` and `[a-z]`, or a flag. Patterns with such
+    /// syntax have to be equal.
+    private func hasSamePattern(as other: Rule) -> Bool {
+        regex == other.regex
+            || (regex.lowercased() == other.regex.lowercased() && !regex.contains(/\[|(\\|\(\?[<\-]?)[A-Za-z]/))
     }
 
     private func includesPorts(of other: Rule) -> Bool {
