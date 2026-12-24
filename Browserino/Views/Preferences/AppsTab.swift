@@ -28,6 +28,41 @@ struct App: Codable, Hashable {
             && scheme.lowercased() != "file"
     }
 
+    /// The host in the typed text, "" for every link, or `nil` when no web link
+    /// can have it.
+    static func host(typed text: String) -> String? {
+        let text = text.trimmingCharacters(in: .whitespaces)
+
+        if text.isEmpty {
+            return ""
+        }
+
+        // "://" can also be later in a pasted link, e.g. in "?next=https://".
+        let scheme = text.prefixMatch(of: /([A-Za-z][A-Za-z0-9+.\-]*)?:\/\//)
+
+        if let scheme, !["http", "https"].contains(scheme.1?.lowercased()) {
+            return nil
+        }
+
+        guard var host = URL(string: "http://" + text[(scheme?.range.upperBound ?? text.startIndex)...])?.host() else {
+            return nil
+        }
+
+        // An App takes subdomains anyway.
+        if host.hasPrefix("*.") {
+            host.removeFirst(2)
+        }
+
+        host = host.trimmingCharacters(in: ["."])
+
+        // With a typo, e.g. "https//zoom.us", the host is "https".
+        guard !["http", "https"].contains(host.lowercased()), host.wholeMatch(of: /[A-Za-z0-9._:\-]+/) != nil else {
+            return nil
+        }
+
+        return host
+    }
+
     /// The links with this app's scheme override applied. An override that
     /// isn't a valid scheme, from an older build or an import, is ignored.
     func urlsToOpen(_ urls: [URL]) -> [URL] {

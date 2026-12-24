@@ -27,19 +27,7 @@ struct AppForm: View {
 
     /// "" for every link, nil while the text is not a host.
     private var normalizedHost: String? {
-        let trimmed = host.trimmingCharacters(in: .whitespaces)
-
-        if trimmed.isEmpty {
-            return ""
-        }
-
-        let url = if trimmed.starts(with: /https?:\/\//) {
-            trimmed
-        } else {
-            "http://" + trimmed
-        }
-
-        return URL(string: url)?.host()
+        App.host(typed: host)
     }
 
     /// "zoommtg", also when typed as "zoommtg:" or "zoommtg://".
@@ -117,9 +105,15 @@ struct AppForm: View {
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
 
-                Text("Includes subdomains, e.g. zoom.us also covers us02web.zoom.us. Leave it empty to offer the app for every link.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if normalizedHost == nil {
+                    Label("Enter the host of a web link, e.g. zoom.us.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                } else {
+                    Text("Includes subdomains, e.g. zoom.us also covers us02web.zoom.us. Leave it empty to offer the app for every link.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             VStack(alignment: .leading, spacing: 6) {
