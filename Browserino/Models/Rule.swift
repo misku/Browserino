@@ -28,6 +28,19 @@ struct Rule: Hashable, Codable, Identifiable {
         targets.isEmpty
     }
 
+    /// The pattern with its ports, e.g. "localhost on ports 3000 to 3010".
+    var title: String {
+        guard let port else {
+            return regex
+        }
+
+        guard let portEnd else {
+            return "\(regex) on port \(port)"
+        }
+
+        return "\(regex) on ports \(port) to \(portEnd)"
+    }
+
     /// Rules with the same key take the same links, so only the first of
     /// them ever runs.
     var matchKey: String {

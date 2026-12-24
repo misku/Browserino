@@ -297,6 +297,40 @@ private struct BrowserChooser: View {
     }
 }
 
+/// The line above the rules that says which of them takes a link.
+private struct LinkCheck: View {
+    @Binding var link: String
+    let answer: String?
+
+    @ObservedObject private var lastLink = LastLink.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("Check a link")
+                    .accessibilityHidden(true)
+
+                TextField("Check a link", text: $link, prompt: Text("Paste a link to see where it opens"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+
+                Button("Last Link") {
+                    link = lastLink.url?.absoluteString ?? ""
+                }
+                .disabled(lastLink.url == nil)
+                .help("Fill in the last link that Browserino got")
+            }
+
+            if let answer {
+                Label(answer, systemImage: "arrow.turn.down.right")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 /// One line of the Rules tab: a rule, or All Other Links, which has no handle,
 /// no pattern to edit and no port.
 private struct RuleRow: View {
@@ -304,6 +338,8 @@ private struct RuleRow: View {
     let onEdit: (() -> Void)?
     var onDuplicate: (() -> Void)? = nil
     let title: String
+    /// The title with its ports in words, for the tooltip.
+    var titleHelp: String = ""
     let isPattern: Bool
     let port: Int?
     var portEnd: Int? = nil
@@ -322,18 +358,6 @@ private struct RuleRow: View {
     let chooser: BrowserChooser
     var moveUp: (() -> Void)? = nil
     var moveDown: (() -> Void)? = nil
-
-    private var portHelp: String {
-        guard let port else {
-            return title
-        }
-
-        guard let portEnd else {
-            return "\(title) on port \(String(port))"
-        }
-
-        return "\(title) on ports \(String(port)) to \(String(portEnd))"
-    }
 
     private var titleText: some View {
         HStack(spacing: 4) {
@@ -378,7 +402,7 @@ private struct RuleRow: View {
                         titleText
                     }
                     .buttonStyle(.plain)
-                    .help(portHelp)
+                    .help(titleHelp)
                     .accessibilityAction(named: "Move Up") { moveUp?() }
                     .accessibilityAction(named: "Move Down") { moveDown?() }
                 } else {
@@ -446,6 +470,19 @@ private struct RuleRow: View {
             }
         }
         .clipped()
+    }
+}
+
+private extension View {
+    /// Outlines the row that takes the link in "Check a link".
+    func checkedOutline(_ isOn: Bool) -> some View {
+        overlay {
+            if isOn {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 
@@ -520,7 +557,10 @@ struct RulesTab: View {
     @AppStorage("browserNames") private var names: [String: String] = [:]
     @AppStorage("catchallTargets") private var catchallTargets: [BrowserTarget] = []
     @AppStorage("catchallIncognito") private var catchallIncognito: Bool = false
+    @AppStorage("apps") private var apps: [App] = []
+    @AppStorage("apps_autoOpen") private var autoOpenApps: Bool = false
 
+    @State private var checkedLink = ""
     @State private var expanded: RowKey?
     @State private var addPresented = false
     @State private var editing: Rule?
@@ -558,6 +598,39 @@ struct RulesTab: View {
         }
     }
 
+    /// What happens to the link in "Check a link", and the row that takes it.
+    private func checkLink(in rules: [Rule], lookup: BrowserLookup) -> (answer: String, row: RowKey?)? {
+        let text = checkedLink.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !text.isEmpty else {
+            return nil
+        }
+
+        guard let link = URL(string: text), link.scheme != nil, link.isFileURL || link.host()?.isEmpty == false else {
+            return ("Enter a full link, e.g. https://example.com/page.", nil)
+        }
+
+        let route = LinkRouter(
+            rules: rules,
+            browsers: lookup.browsers,
+            apps: apps,
+            autoOpenApps: autoOpenApps,
+            catchallTargets: catchallTargets,
+            catchallIncognito: catchallIncognito
+        ).route(for: link)
+        let answer = route.summary(names: lookup.names)
+
+        if let rule = route.rule {
+            return (answer, .rule(rule.id))
+        }
+
+        if case .app = route.destination {
+            return (answer, nil)
+        }
+
+        return (answer, .allOtherLinks)
+    }
+
     private func toggle(_ key: RowKey) {
         withAnimation(.snappy(duration: 0.25)) {
             expanded = expanded == key ? nil : key
@@ -589,6 +662,7 @@ struct RulesTab: View {
             onEdit: { editing = rule },
             onDuplicate: { duplicating = rule },
             title: rule.regex,
+            titleHelp: rule.title,
             isPattern: true,
             port: rule.port,
             portEnd: rule.portEnd,
@@ -706,59 +780,75 @@ struct RulesTab: View {
         // either; a duplicate starts that way until it is changed.
         var seen: Set<String> = []
         let shadowed = Set(allRules.filter { !seen.insert($0.matchKey).inserted }.map(\.id))
+        let check = checkLink(in: allRules, lookup: lookup)
 
         VStack(alignment: .leading, spacing: 12) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    SettingsCard {
-                        if allRules.isEmpty {
-                            Text("No rules yet. Click + to send matching links to chosen browsers.")
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(16)
-                        } else {
-                            ReorderableStack(
-                                items: allRules,
-                                id: { $0.id },
-                                onDragStarted: { index in
-                                    // Closing an open list above the dragged row
-                                    // would pull the row out from under the
-                                    // pointer, so only a list at or below it
-                                    // closes.
-                                    if case .rule(let id) = expanded,
-                                       let open = allRules.firstIndex(where: { $0.id == id }),
-                                       open < index {
-                                        return
-                                    }
-                                    expanded = nil
-                                },
-                                move: { from, to in rules.move(from: from, to: to) }
-                            ) { rule, index, handle in
-                                VStack(spacing: 0) {
-                                    if index > 0 {
-                                        RowDivider()
-                                    }
+            LinkCheck(link: $checkedLink, answer: check?.answer)
 
-                                    ruleRow(
-                                        rule,
-                                        index: index,
-                                        count: allRules.count,
-                                        handle: handle,
-                                        isUnreachable: firstMatchingEveryLink.map { index > $0 } ?? false,
-                                        isShadowed: shadowed.contains(rule.id),
-                                        lookup: lookup
-                                    )
+            ScrollViewReader { scrollViewProxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        SettingsCard {
+                            if allRules.isEmpty {
+                                Text("No rules yet. Click + to send matching links to chosen browsers.")
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(16)
+                            } else {
+                                ReorderableStack(
+                                    items: allRules,
+                                    id: { $0.id },
+                                    onDragStarted: { index in
+                                        // Closing an open list above the dragged row
+                                        // would pull the row out from under the
+                                        // pointer, so only a list at or below it
+                                        // closes.
+                                        if case .rule(let id) = expanded,
+                                           let open = allRules.firstIndex(where: { $0.id == id }),
+                                           open < index {
+                                            return
+                                        }
+                                        expanded = nil
+                                    },
+                                    move: { from, to in rules.move(from: from, to: to) }
+                                ) { rule, index, handle in
+                                    VStack(spacing: 0) {
+                                        if index > 0 {
+                                            RowDivider()
+                                        }
+
+                                        ruleRow(
+                                            rule,
+                                            index: index,
+                                            count: allRules.count,
+                                            handle: handle,
+                                            isUnreachable: firstMatchingEveryLink.map { index > $0 } ?? false,
+                                            isShadowed: shadowed.contains(rule.id),
+                                            lookup: lookup
+                                        )
+                                        .checkedOutline(check?.row == .rule(rule.id))
+                                        .id(RowKey.rule(rule.id))
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    SettingsCard {
-                        allOtherLinksRow(lookup: lookup, isUnreachable: firstMatchingEveryLink != nil)
+                        SettingsCard {
+                            allOtherLinksRow(lookup: lookup, isUnreachable: firstMatchingEveryLink != nil)
+                                .checkedOutline(check?.row == .allOtherLinks)
+                        }
+                        .id(RowKey.allOtherLinks)
+                    }
+                }
+                .scrollEdgeEffectDisabledCompat()
+                .onChange(of: check?.row) { _, row in
+                    if let row {
+                        withAnimation(.snappy(duration: 0.25)) {
+                            scrollViewProxy.scrollTo(row)
+                        }
                     }
                 }
             }
-            .scrollEdgeEffectDisabledCompat()
 
             ListBottomBar(hint: "Drag a rule by its handle to reorder. The first matching rule wins, and All Other Links takes the rest.") {
                 IconButton(systemImage: "plus", help: "Add a rule (Command-N)") {

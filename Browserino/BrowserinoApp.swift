@@ -260,9 +260,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Links for the same place open together, so three links for a private
         // rule get one private window.
         let router = self.router
+        let links = urls.compactMap(decoded)
         var groups: [(destination: LinkDestination, links: [URL])] = []
 
-        for link in urls.compactMap(decoded) {
+        if let last = links.last {
+            LastLink.shared.url = last
+        }
+
+        for link in links {
             let destination = router.route(for: link).destination
 
             if let index = groups.firstIndex(where: { $0.destination == destination }) {

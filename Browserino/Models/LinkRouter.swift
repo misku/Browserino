@@ -21,7 +21,17 @@ enum LinkDestination: Equatable {
     case picker(PickerOffer)
 }
 
-/// Decides where a link goes, from the settings it is given.
+/// The last link Browserino got, for "Check a link" in the Rules tab. A link can
+/// be private, so it is only in memory and gone after a quit.
+@MainActor
+final class LastLink: ObservableObject {
+    static let shared = LastLink()
+
+    @Published var url: URL?
+}
+
+/// Decides where a link goes, from the settings it is given. Links are opened by
+/// it, and "Check a link" shows its answer, so both always agree.
 @MainActor
 struct LinkRouter {
     let rules: [Rule]
@@ -88,5 +98,40 @@ struct LinkRouter {
             .withoutDuplicates
             .filter { Bundle(url: $0.app) != nil }
             .ordered(like: browsers)
+    }
+}
+
+extension LinkRouter.Route {
+    /// The answer of "Check a link", e.g. "The rule example.com takes it. Opens
+    /// in Safari."
+    @MainActor
+    func summary(names: [String: String]) -> String {
+        let taker = rule.map { "The rule \($0.title) takes it." } ?? "No rule matches."
+
+        switch destination {
+        case .app(let app):
+            return "\(taker) The App \(app.target.displayName(using: names)) opens it."
+
+        case .browser(let target, let isIncognito):
+            let opens = rule == nil ? "All Other Links opens it in" : "Opens in"
+            let isPrivate = isIncognito && BrowserUtil.privateArgument(for: target) != nil
+
+            return "\(taker) \(opens) \(target.displayName(using: names))\(isPrivate ? " in a private window" : "")."
+
+        case .picker(let offer):
+            let shows = rule == nil ? "All Other Links shows" : "Shows"
+            let browsers = switch offer.targets?.count {
+            case nil: "all browsers"
+            case 1: "1 browser"
+            case let count?: "\(count) browsers"
+            }
+            let apps = switch offer.apps.count {
+            case 0: ""
+            case 1: " and the App \(offer.apps[0].target.displayName(using: names))"
+            case let count: " and \(count) Apps"
+            }
+
+            return "\(taker) \(shows) the picker with \(browsers)\(apps)\(offer.isIncognito ? ", then opens in a private window" : "")."
+        }
     }
 }
