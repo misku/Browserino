@@ -368,13 +368,8 @@ extension Rule {
         if let targets = try container.decodeIfPresent([BrowserTarget].self, forKey: .targets) {
             self.targets = targets
         } else {
-            let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
-            targets = [
-                BrowserTarget(
-                    app: try legacy.decode(URL.self, forKey: .app),
-                    profile: try legacy.decodeIfPresent(String.self, forKey: .profile)
-                )
-            ]
+            // The single app and profile have the same keys as a target.
+            targets = [try BrowserTarget(from: decoder)]
         }
 
         port = try container.decodeIfPresent(Int.self, forKey: .port)

@@ -44,16 +44,23 @@ struct BrowserTarget: Codable, Hashable {
         if let container = try? decoder.singleValueContainer(),
            let app = try? container.decode(URL.self) {
             self.init(app: app)
-            return
+        } else {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+
+            self.init(
+                app: try container.decode(URL.self, forKey: .app),
+                profile: try container.decodeIfPresent(String.self, forKey: .profile),
+                container: try container.decodeIfPresent(String.self, forKey: .container)
+            )
         }
 
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-
-        self.init(
-            app: try container.decode(URL.self, forKey: .app),
-            profile: try container.decodeIfPresent(String.self, forKey: .profile),
-            container: try container.decodeIfPresent(String.self, forKey: .container)
-        )
+        // `Bundle(url:)` raises an exception for another address, e.g.
+        // "/Applications/Firefox.app" in a settings file edited by hand.
+        guard app.isFileURL else {
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: decoder.codingPath, debugDescription: "The app isn't a file URL.")
+            )
+        }
     }
 
     /// `Bundle(url:)` keeps answering for an app that was removed while Browserino

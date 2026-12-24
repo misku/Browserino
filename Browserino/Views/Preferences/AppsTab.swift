@@ -47,6 +47,23 @@ struct App: Codable, Hashable {
     }
 }
 
+extension App {
+    // Declared in an extension so the memberwise init stays.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // The app, profile and container have the same keys as a target.
+        let target = try BrowserTarget(from: decoder)
+
+        self.init(
+            host: try container.decode(String.self, forKey: .host),
+            schemeOverride: try container.decode(String.self, forKey: .schemeOverride),
+            app: target.app,
+            profile: target.profile,
+            container: target.container
+        )
+    }
+}
+
 private struct AppRow: View {
     let app: App
     let name: String
