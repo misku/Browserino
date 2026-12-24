@@ -26,13 +26,13 @@ struct AboutTab: View {
             Text("Version \(version)")
                 .foregroundStyle(.secondary)
 
-            Link("Browserino on GitHub", destination: URL(string: "https://github.com/AlexStrNik/Browserino/")!)
-                .help("Open the original project page in your browser")
+            Link("Updates and help on GitHub", destination: URL(string: "https://github.com/misku/Browserino")!)
+                .help("Open this version's project page")
 
-            // Markdown links make each part open its own page: "Fork" the
-            // repository, "@misku" the profile.
-            Text("[Fork](https://github.com/misku/Browserino) created by [@misku](https://github.com/misku)")
-                .help("Fork opens this fork's project page; @misku opens the author's GitHub profile")
+            // Markdown links, so that each part opens a different page.
+            Text("A fork by [@misku](https://github.com/misku) of the [original Browserino](https://github.com/AlexStrNik/Browserino) by @AlexStrNik")
+                .fixedSize()
+                .help("@misku opens a GitHub profile, and original Browserino opens the original project page")
 
             Text("Thanks to @AlexStrNik, who created Browserino, and to @matijazezelj, @xplorick, @byt3m4st3r, @mihado, @ventz, @sayre4ux, @mihai97ionita, @webcoyote, @simonswine and others for contributions!")
                 .font(.callout)
