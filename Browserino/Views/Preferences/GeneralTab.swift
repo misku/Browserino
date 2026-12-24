@@ -138,7 +138,7 @@ enum SettingsBackup {
         guard !values.isEmpty else {
             throw FileProblem(
                 title: "\(url.lastPathComponent) can't be imported",
-                message: "It isn't a Browserino settings file. Nothing was changed. Choose a file made with Export…."
+                message: "It isn't a Browserino settings file. Nothing was changed. Choose a file made with Export."
             )
         }
 
