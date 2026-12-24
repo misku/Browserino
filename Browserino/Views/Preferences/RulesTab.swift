@@ -185,8 +185,6 @@ private struct ChooserEntry {
 /// the picker), then anything the rule holds that the list doesn't.
 private struct BrowserChooser: View {
     let heading: String
-    /// Why the last checked box can't be unchecked, worded for its row.
-    let lastOneHelp: String
     let browsers: [BrowserTarget]
     let hidden: [BrowserTarget]
     let names: [String: String]
@@ -208,7 +206,6 @@ private struct BrowserChooser: View {
 
     private func checkbox(_ target: BrowserTarget, number: Int?) -> some View {
         let isOn = targets.contains(target)
-        let isOnlyOne = isOn && targets.count == 1
         let isInstalled = Bundle(url: target.app) != nil
         let isHidden = hidden.contains(target)
         let name = isInstalled
@@ -223,10 +220,8 @@ private struct BrowserChooser: View {
             isInstalled: isInstalled,
             isHidden: isHidden,
             // Something that isn't there can only be unchecked.
-            isEnabled: !isOnlyOne && (isOn || (isInstalled && number != nil)),
-            help: isOnlyOne
-                ? lastOneHelp
-                : "\(number.map(String.init) ?? "?") · \(name)\(isHidden ? ", hidden from the picker" : "")",
+            isEnabled: isOn || (isInstalled && number != nil),
+            help: "\(number.map(String.init) ?? "?") · \(name)\(isHidden ? ", hidden from the picker" : "")",
             action: { toggle(target) }
         )
     }
@@ -695,7 +690,6 @@ struct RulesTab: View {
                 : rule.isIncognito ? lookup.privateWarning(for: rule.targets) : nil,
             chooser: BrowserChooser(
                 heading: "Open matching links in",
-                lastOneHelp: "A rule needs at least one browser. Use Clear Browsers to show the picker instead.",
                 browsers: lookup.browsers,
                 hidden: lookup.hidden,
                 names: lookup.names,
@@ -734,7 +728,6 @@ struct RulesTab: View {
                 : catchallIncognito ? lookup.privateWarning(for: catchallTargets) : nil,
             chooser: BrowserChooser(
                 heading: "Open other links in",
-                lastOneHelp: "Keep at least one browser here, or use Clear Browsers to show the picker for all other links.",
                 browsers: lookup.browsers,
                 hidden: lookup.hidden,
                 names: lookup.names,
