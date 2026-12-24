@@ -956,9 +956,13 @@ struct RulesTab: View {
                     copy.port = port
                     copy.portEnd = portEnd
                     let index = rules.firstIndex { $0.id == rule.id }.map { $0 + 1 } ?? rules.count
-                    withAnimation(.snappy(duration: 0.2)) {
+                    // The open list belongs to the copy, or the next click on
+                    // a browser would change the original.
+                    withAnimation(.snappy(duration: 0.25)) {
                         rules.insert(copy, at: index)
+                        expanded = .rule(copy.id)
                     }
+                    scrollTarget = .rule(copy.id)
                     duplicating = nil
                 },
                 isDuplicate: true
