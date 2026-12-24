@@ -250,7 +250,7 @@ class BrowserUtil {
         // private open goes to a normal private window instead. Firefox only
         // lets extensions open web links, so file: and other links go to
         // Firefox as they are, in a normal tab, rather than to an error page.
-        if let container = target.container, !isIncognito {
+        if let container = target.container, !isIncognito, isKnownContainer(container, forAppAt: target.app) {
             let isWebLink = { (url: URL) in ["http", "https"].contains(url.scheme?.lowercased() ?? "") }
             let webLinks = zip(urls, links).filter { isWebLink($0.0) }
             let otherLinks = zip(urls, links).filter { !isWebLink($0.0) }
@@ -389,5 +389,16 @@ class BrowserUtil {
         }
 
         return profiles.contains { $0.directory == profile }
+    }
+
+    /// The Firefox extension does the same with containers: it creates a container
+    /// it doesn't find, and the user isn't logged in there. A link for a renamed or
+    /// deleted container opens in a normal tab instead.
+    private static func isKnownContainer(_ name: String, forAppAt app: URL) -> Bool {
+        guard let containers = FirefoxContainerService.containers(forAppAt: app) else {
+            return true
+        }
+
+        return containers.contains { $0.name == name }
     }
 }
