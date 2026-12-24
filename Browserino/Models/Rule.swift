@@ -88,6 +88,8 @@ struct Rule: Hashable, Codable, Identifiable {
     @MainActor private static var invalid: Set<String> = []
     /// The answers of `matchesEveryLink`, by pattern.
     @MainActor private static var takingEveryLink: [String: Bool] = [:]
+    /// The answers of `textInEveryMatch`, by pattern.
+    @MainActor private static var textsInEveryMatch: [String: String] = [:]
 
     /// Compiled the way links are matched, so the Rules tab and the router agree.
     @MainActor static func compile(_ pattern: String) -> NSRegularExpression? {
@@ -105,6 +107,7 @@ struct Rule: Hashable, Codable, Identifiable {
             compiled.removeAll()
             invalid.removeAll()
             takingEveryLink.removeAll()
+            textsInEveryMatch.removeAll()
         }
 
         guard let regex = try? NSRegularExpression(
@@ -267,8 +270,13 @@ extension Rule {
     /// Whether this rule gets each link that the other rule matches. `true`
     /// only when that is certain: both have the same pattern, or this pattern is
     /// plain text and the other pattern contains it.
-    func takesEveryLink(of other: Rule) -> Bool {
-        includesPorts(of: other) && (hasSamePattern(as: other) || (isPlainText && other.alwaysContains(regex)))
+    @MainActor func takesEveryLink(of other: Rule) -> Bool {
+        guard includesPorts(of: other) else {
+            return false
+        }
+
+        return hasSamePattern(as: other)
+            || (isPlainText && compiledRegex?.search(other.textInEveryMatch, within: TimeLimit()) == .yes)
     }
 
     /// Letter case doesn't matter in a match, but it can matter in the syntax,
@@ -291,22 +299,35 @@ extension Rule {
         return port <= otherPort && (other.portEnd ?? otherPort) <= (portEnd ?? port)
     }
 
-    /// A dot is fine, because it matches a dot too.
+    /// A dot is fine, with or without a backslash.
     private var isPlainText: Bool {
-        !regex.isEmpty && !regex.contains(/[\\^$*+?()\[\]{}|]/)
+        !regex.isEmpty && !regex.replacing("\\.", with: "").contains { #"\^$*+?()[]{}|"#.contains($0) }
     }
 
-    /// Whether no match of this pattern can do without the text. A text in a
-    /// group, a class or an alternative doesn't count, and neither does a
-    /// pattern with rare syntax, e.g. `\Q` or `(?x)`.
-    private func alwaysContains(_ text: String) -> Bool {
-        guard !regex.contains(/\\[^dDwWsSbB\W_]|\(\?[^:=!<>]/) else {
-            return false
+    /// The text that no match of this pattern can do without. "•" stands for any
+    /// character, and a line break for a part that can be missing or different.
+    @MainActor private var textInEveryMatch: String {
+        if let known = Rule.textsInEveryMatch[regex] {
+            return known
         }
 
-        // "^" replaces what doesn't count, because plain text doesn't have one.
-        var rest = regex
-            .replacing(/\\./, with: "^")
+        let text = Rule.textInEveryMatch(of: regex)
+        Rule.textsInEveryMatch[regex] = text
+
+        return text
+    }
+
+    /// A text in a group, a class or an alternative doesn't count, and neither
+    /// does a pattern with rare syntax, e.g. `\Q` or `(?x)`.
+    private static func textInEveryMatch(of pattern: String) -> String {
+        guard !pattern.contains(/\\[^dDwWsSbB\W_]|\(\?[^:=!<>]/) else {
+            return ""
+        }
+
+        // "^" replaces what doesn't count.
+        var rest = pattern
+            .replacing(/\\[^.]/, with: "^")
+            .replacing(/\\?\./) { $0.output == "." ? "•" : "." }
             .replacing(/\[[^\[\]]*\]/, with: "^")
 
         while let group = rest.firstRange(of: /\([^()]*\)/) {
@@ -316,7 +337,8 @@ extension Rule {
         // The character before "?", "*" or "{2}" is optional.
         rest = rest.replacing(/.(\?|\*|\{[^{}]*\})/, with: "^")
 
-        return !rest.contains(/[()\[\]{}|]/) && rest.lowercased().contains(text.lowercased())
+        // The dot of another pattern matches each character except a line break.
+        return rest.contains(/[()\[\]{}|]/) ? "" : rest.replacing(/[\^$*+?]/, with: "\n")
     }
 }
 
