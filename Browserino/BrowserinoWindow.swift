@@ -44,6 +44,11 @@ class BrowserinoWindow: NSPanel {
     func deactivateDelay() {
         self.hidesOnDeactivate = false
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(100)) {
+            // A picker answered this fast is closed and must not come back.
+            guard self.isVisible else {
+                return
+            }
+
             NSApplication.shared.activate(ignoringOtherApps: true)
             self.makeKeyAndOrderFront(nil)
             self.hidesOnDeactivate = true

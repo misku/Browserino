@@ -8,6 +8,19 @@
 import AppKit
 import SwiftUI
 
+/// The links a picker asks about. A link that comes in while the picker is open
+/// can join them.
+@MainActor
+final class PickerRequest: ObservableObject {
+    @Published var links: [URL]
+    let offer: PickerOffer
+
+    init(links: [URL], offer: PickerOffer) {
+        self.links = links
+        self.offer = offer
+    }
+}
+
 struct PromptView: View {
     @AppStorage("browsers") private var browsers: [BrowserTarget] = []
     @AppStorage("hiddenBrowsers") private var hiddenBrowsers: [BrowserTarget] = []
@@ -18,12 +31,17 @@ struct PromptView: View {
     @AppStorage("copy_alternativeShortcut") private var alternativeShortcut: Bool = false
     @AppStorage("apps_atTop") private var appsAtTop: Bool = true
 
-    let urls: [URL]
-    let offer: PickerOffer
+    @ObservedObject var request: PickerRequest
+    /// Closes the picker, answered or not.
+    let close: () -> Void
 
     @State private var opacityAnimation = 0.0
     @State private var selected = 0
     @FocusState private var focused: Bool
+
+    private var offer: PickerOffer {
+        request.offer
+    }
 
     var visibleBrowsers: [BrowserTarget] {
         if let targets = offer.targets {
@@ -41,12 +59,34 @@ struct PromptView: View {
         }
     }
 
-    func openUrlsInApp(app: App) {
-        BrowserUtil.openURL(
-            app.urlsToOpen(urls),
-            target: app.target,
-            isIncognito: false
-        )
+    /// "example.com", or "example.com and 2 more links".
+    private var linksLabel: String? {
+        guard let host = request.links.lazy.compactMap({ $0.host() }).first else {
+            return nil
+        }
+
+        switch request.links.count {
+        case 1: return host
+        case 2: return "\(host) and 1 more link"
+        default: return "\(host) and \(request.links.count - 1) more links"
+        }
+    }
+
+    private var linksText: String {
+        request.links.map(\.absoluteString).joined(separator: "\n")
+    }
+
+    // A choice closes the picker right away. The browser can take seconds to
+    // come up, and a link that comes in by then needs a new picker.
+
+    private func openUrls(in app: App) {
+        BrowserUtil.openURL(app.urlsToOpen(request.links), target: app.target, isIncognito: false)
+        close()
+    }
+
+    private func openUrls(in browser: BrowserTarget, isIncognito: Bool) {
+        BrowserUtil.openURL(request.links, target: browser, isIncognito: isIncognito)
+        close()
     }
 
     /// Return and Shift-Return act on the highlighted row. An empty list has no
@@ -58,9 +98,9 @@ struct PromptView: View {
         let browserIndex = selected - (appsAtTop ? apps.count : 0)
 
         if apps.indices.contains(appIndex) {
-            openUrlsInApp(app: apps[appIndex])
+            openUrls(in: apps[appIndex])
         } else if browsers.indices.contains(browserIndex) {
-            BrowserUtil.openURL(urls, target: browsers[browserIndex], isIncognito: isIncognito)
+            openUrls(in: browsers[browserIndex], isIncognito: isIncognito)
         }
     }
 
@@ -82,7 +122,7 @@ struct PromptView: View {
                                     title: app.target.displayName(using: nameMap),
                                     shortcut: shortcut(for: app.target)
                                 ) { _ in
-                                    openUrlsInApp(app: app)
+                                    openUrls(in: app)
                                 }
                                 .id(index)
                                 .buttonStyle(
@@ -102,11 +142,7 @@ struct PromptView: View {
                                 title: browser.displayName(using: nameMap),
                                 shortcut: shortcut(for: browser)
                             ) { withShift in
-                                BrowserUtil.openURL(
-                                    urls,
-                                    target: browser,
-                                    isIncognito: offer.isIncognito != withShift
-                                )
+                                openUrls(in: browser, isIncognito: offer.isIncognito != withShift)
                             }
                             .id(index + (appsAtTop ? appList.count : 0))
                             .buttonStyle(
@@ -125,7 +161,7 @@ struct PromptView: View {
                                     title: app.target.displayName(using: nameMap),
                                     shortcut: shortcut(for: app.target)
                                 ) { _ in
-                                    openUrlsInApp(app: app)
+                                    openUrls(in: app)
                                 }
                                 .id(browserList.count + index)
                                 .buttonStyle(
@@ -164,16 +200,12 @@ struct PromptView: View {
                     }
 
                     if let app = appList.first(where: { shortcut(for: $0.target) == key }) {
-                        openUrlsInApp(app: app)
+                        openUrls(in: app)
                         return .handled
                     }
 
                     if let browser = browserList.first(where: { shortcut(for: $0) == key }) {
-                        BrowserUtil.openURL(
-                            urls,
-                            target: browser,
-                            isIncognito: offer.isIncognito != press.modifiers.contains(.shift)
-                        )
+                        openUrls(in: browser, isIncognito: offer.isIncognito != press.modifiers.contains(.shift))
                         return .handled
                     }
 
@@ -192,9 +224,7 @@ struct PromptView: View {
                     .opacity(0)
                     .keyboardShortcut(.return, modifiers: [.shift])
 
-                    Button(action: {
-                        NSApplication.shared.keyWindow?.close()
-                    }) {}
+                    Button(action: close) {}
                     .opacity(0)
                     .keyboardShortcut(.cancelAction)
                 }
@@ -218,17 +248,17 @@ struct PromptView: View {
                         .accessibilityLabel("Private window")
                 }
 
-                if let host = urls.first?.host() {
+                if let linksLabel {
                     Button(action: {
                         let pasteboard = NSPasteboard.general
                         pasteboard.declareTypes([.string], owner: nil)
-                        pasteboard.setString(urls.first?.absoluteString ?? "", forType: .string)
+                        pasteboard.setString(linksText, forType: .string)
 
                         if closeAfterCopy {
-                            NSApplication.shared.keyWindow?.close()
+                            close()
                         }
                     }) {
-                        Text(host)
+                        Text(linksLabel)
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -239,7 +269,7 @@ struct PromptView: View {
                         KeyEquivalent("c"),
                         modifiers: alternativeShortcut ? [.command] : [.command, .option]
                     )
-                    .help("\(urls.first?.absoluteString ?? "")\nClick or press \(alternativeShortcut ? "⌘C" : "⌥⌘C") to copy the link.")
+                    .help("\(linksText)\nClick or press \(alternativeShortcut ? "⌘C" : "⌥⌘C") to copy the \(request.links.count == 1 ? "link" : "links").")
                 }
             }
             .frame(maxWidth: .infinity)
@@ -256,5 +286,5 @@ struct PromptView: View {
 }
 
 #Preview {
-    PromptView(urls: [], offer: PickerOffer())
+    PromptView(request: PickerRequest(links: [], offer: PickerOffer())) {}
 }

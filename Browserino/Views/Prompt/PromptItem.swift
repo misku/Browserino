@@ -24,7 +24,15 @@ struct PromptItem: View {
 
     var body: some View {
         Button {
-            action(NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false)
+            let event = NSApp.currentEvent
+
+            // The second click of a double-click, whose first click answered
+            // the picker before this one.
+            if let event, event.type == .leftMouseUp, event.clickCount > 1 {
+                return
+            }
+
+            action(event?.modifierFlags.contains(.shift) ?? false)
         } label: {
             HStack(spacing: 10) {
                 Text(title)

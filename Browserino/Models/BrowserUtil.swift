@@ -178,9 +178,26 @@ class BrowserUtil {
         return merged
     }
     
+    /// When each browser got its last link, by bundle identifier.
+    private static var lastOpened: [String: Date] = [:]
+
+    /// Whether Browserino opened a link in this app in the last few seconds, so
+    /// that the app may still be starting.
+    static func justGotLink(_ app: NSRunningApplication?) -> Bool {
+        guard let identifier = app?.bundleIdentifier, let date = lastOpened[identifier] else {
+            return false
+        }
+
+        return Date().timeIntervalSince(date) < 10
+    }
+
     static func openURL(_ urls: [URL], target: BrowserTarget, isIncognito: Bool) {
         guard let bundle = Bundle(url: target.app) else {
             return
+        }
+
+        if let identifier = bundle.bundleIdentifier {
+            lastOpened[identifier] = Date()
         }
 
         let configuration = NSWorkspace.OpenConfiguration()

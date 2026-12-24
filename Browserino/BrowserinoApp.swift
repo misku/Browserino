@@ -58,6 +58,13 @@ final class SettingsTabViewController: NSTabViewController {
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var selectorWindow: BrowserinoWindow?
+    /// The picker on screen, and when it came up.
+    private var openPicker: PickerRequest?
+    private var pickerShownAt = Date.distantPast
+    /// Links that need a different picker than the open one.
+    private var waitingPickers: [PickerRequest] = []
+    /// The picker that a click elsewhere closed, and when.
+    private var pickerClosedByClick: (request: PickerRequest, date: Date)?
     private var preferencesWindow: NSWindow?
     
     // Read on every use: a rule saved in Settings has to apply to the very
@@ -244,45 +251,55 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     
     func application(_ application: NSApplication, open urls: [URL]) {
-        var processedUrls = urls
-
         // General's Reset empties the browser list until the next scan, and a
         // picker needs the list for its rows.
         if browsers.isEmpty {
             browsers = BrowserUtil.loadBrowsers(oldBrowsers: [])
         }
 
-        if urls.count == 1 {
-            let url = urls.first!
-            
-            if url.scheme == "browserino" && url.host == "open" {
-                if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                   let queryItems = components.queryItems,
-                   let encodedUrl = queryItems.first(where: { $0.name == "url" })?.value,
-                   let decodedData = Data(base64Encoded: encodedUrl),
-                   let decodedUrlString = String(data: decodedData, encoding: .utf8),
-                   let decodedUrl = URL(string: decodedUrlString) {
-                    processedUrls = [decodedUrl]
-                } else {
-                    return
-                }
+        // Links for the same place open together, so three links for a private
+        // rule get one private window.
+        let router = self.router
+        var groups: [(destination: LinkDestination, links: [URL])] = []
+
+        for link in urls.compactMap(decoded) {
+            let destination = router.route(for: link).destination
+
+            if let index = groups.firstIndex(where: { $0.destination == destination }) {
+                groups[index].links.append(link)
+            } else {
+                groups.append((destination, [link]))
             }
-            
-            switch router.route(for: processedUrls.first!).destination {
-            case .browser(let target, let isIncognito):
-                BrowserUtil.openURL(processedUrls, target: target, isIncognito: isIncognito)
-            case .app(let app):
-                BrowserUtil.openURL(app.urlsToOpen(processedUrls), target: app.target, isIncognito: false)
-            case .picker(let offer):
-                showPicker(urls: processedUrls, offer: offer)
-            }
-            return
         }
 
-        showPicker(
-            urls: processedUrls,
-            offer: PickerOffer(apps: processedUrls.flatMap(router.matchingApps(for:)))
-        )
+        for (destination, links) in groups {
+            switch destination {
+            case .browser(let target, let isIncognito):
+                BrowserUtil.openURL(links, target: target, isIncognito: isIncognito)
+            case .app(let app):
+                BrowserUtil.openURL(app.urlsToOpen(links), target: app.target, isIncognito: false)
+            case .picker(let offer):
+                askWhereToOpen(links, offer: offer)
+            }
+        }
+    }
+
+    /// The link inside a `browserino://open?url=<base64>` link, `nil` when it
+    /// can't be read. Other links stay as they are.
+    private func decoded(_ url: URL) -> URL? {
+        guard url.scheme == "browserino" && url.host == "open" else {
+            return url
+        }
+
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let encodedUrl = components.queryItems?.first(where: { $0.name == "url" })?.value,
+              let decodedData = Data(base64Encoded: encodedUrl),
+              let decodedUrlString = String(data: decodedData, encoding: .utf8)
+        else {
+            return nil
+        }
+
+        return URL(string: decodedUrlString)
     }
 
     private var router: LinkRouter {
@@ -296,7 +313,39 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
     }
 
-    private func showPicker(urls: [URL], offer: PickerOffer) {
+    private var secondsSinceClick: TimeInterval {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
+    }
+
+    /// Adds the links to a picker that offers the same. Without such a picker
+    /// they get a new one after the open picker is closed.
+    private func askWhereToOpen(_ links: [URL], offer: PickerOffer) {
+        if let picker = ([openPicker].compactMap { $0 } + waitingPickers).first(where: { $0.offer == offer }) {
+            picker.links += links
+            return
+        }
+
+        // The click that closed the last picker was on this link, because there
+        // was no other click since. The user still wants the first link.
+        var links = links
+        if let last = pickerClosedByClick, last.request.offer == offer,
+           Date().timeIntervalSince(last.date) < min(2, secondsSinceClick) {
+            links = last.request.links + links
+        }
+        pickerClosedByClick = nil
+
+        waitingPickers.append(PickerRequest(links: links, offer: offer))
+        showNextPicker()
+    }
+
+    private func showNextPicker() {
+        guard openPicker == nil, !waitingPickers.isEmpty else {
+            return
+        }
+
+        let request = waitingPickers.removeFirst()
+        let offer = request.offer
+
         // A picker with no rows can only be dismissed, so with nothing to
         // offer the user goes to Settings.
         if offer.targets == nil && offer.apps.isEmpty {
@@ -306,6 +355,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
             guard hasBrowser else {
                 openPreferences()
+                showNextPicker()
                 return
             }
         }
@@ -338,12 +388,29 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         selectorWindow!.deactivateDelay()
         
         selectorWindow!.contentView = NSHostingView(
-            rootView: PromptView(urls: urls, offer: offer)
+            rootView: PromptView(request: request) { [weak self] in
+                self?.closePicker()
+            }
         )
         
         selectorWindow!.makeKeyAndOrderFront(nil)
         selectorWindow!.isReleasedWhenClosed = false
         selectorWindow!.delegate = self
+
+        openPicker = request
+        pickerShownAt = Date()
+    }
+
+    private func closePicker() {
+        openPicker = nil
+        selectorWindow!.contentView = nil
+        selectorWindow!.close()
+
+        // Later, so that the key or click that closed this picker can't answer
+        // the next picker as well.
+        DispatchQueue.main.async {
+            self.showNextPicker()
+        }
     }
     
     func clamp(min: CGFloat, max: CGFloat, value: CGFloat) -> CGFloat {
@@ -351,9 +418,32 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     
     func windowDidResignKey(_ notification: Notification) {
-        if selectorWindow!.hidesOnDeactivate {
-            selectorWindow!.contentView = nil
-            selectorWindow!.close()
+        guard let picker = openPicker, selectorWindow!.hidesOnDeactivate else {
+            return
+        }
+
+        if secondsSinceClick < min(0.5, Date().timeIntervalSince(pickerShownAt)) {
+            pickerClosedByClick = (picker, Date())
+            closePicker()
+            return
+        }
+
+        // Without a click another app took the focus. A browser that just got a
+        // link does so when its window comes up, which can take seconds, and
+        // the picker for the next link has to stay. Which app it is, is only
+        // certain a moment later.
+        selectorWindow!.hidesOnDeactivate = false
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) { [self] in
+            guard openPicker === picker else {
+                return
+            }
+
+            if BrowserUtil.justGotLink(NSWorkspace.shared.frontmostApplication) {
+                selectorWindow!.deactivateDelay()
+            } else {
+                closePicker()
+            }
         }
     }
     
