@@ -50,7 +50,11 @@ The app is built into `build/Release/Browserino.app`. You can also open `Browser
 
 ### Note for users of the original app
 
-The fork uses the same app identifier as the original Browserino. Installing it replaces the original and keeps all its settings. Going back to 1.x also works, but 1.x sees each rule with only its first browser, and a rule set to show the picker opens your first visible browser instead.
+The fork uses the same app identifier as the original Browserino. Installing it replaces the original and keeps all its settings.
+
+Before you go back to 1.x, export your settings, so that you can import them when you return to this version. After the change, open the Browsers tab of 1.x once before you click a link, because 1.x can't read the browser list and starts with an empty picker. Your browser order starts over, and hidden browsers show again.
+
+1.x sees each rule with only its first browser, and a rule set to show the picker opens your first visible browser. It ignores ports, private windows, profiles, containers and All Other Links. As soon as you change a rule in 1.x, it saves all rules this way, and the other browsers, ports, private windows, profiles and containers are gone for good.
 
 ## Getting started
 
