@@ -80,9 +80,16 @@ enum SettingsBackup {
     /// aborts the app on a value that it can't store, e.g. null, so only
     /// checked values reach it.
     static func read(_ url: URL) throws(FileProblem) -> PendingImport {
-        let contents = (try? Data(contentsOf: url))
+        var contents = (try? Data(contentsOf: url))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         var values: [String: Any] = [:]
+
+        // Rules from an older backup get their ids now, or edits to them would
+        // find no rule to change. This goes first, because an id that isn't a
+        // UUID would fail the check.
+        if let rules = contents["rules"] as? String, let migrated = Rule.addingMissingIDs(toStored: rules) {
+            contents["rules"] = migrated
+        }
 
         for setting in settings {
             guard let value = contents[setting.key] else {
@@ -110,12 +117,6 @@ enum SettingsBackup {
                 title: "\(url.lastPathComponent) can't be imported",
                 message: "It isn't a Browserino settings file. Nothing was changed. Choose a file made with Export…."
             )
-        }
-
-        // Rules from an older backup get their ids now, or edits to them would
-        // find no rule to change.
-        if let rules = values["rules"] as? String, let migrated = Rule.addingMissingIDs(toStored: rules) {
-            values["rules"] = migrated
         }
 
         // The file can come from anybody, and the app of a rule gets the flag

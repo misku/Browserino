@@ -324,20 +324,29 @@ extension Rule {
     /// Gives every stored rule that lacks one a permanent id, working on the
     /// JSON itself so a rule this build can't read is kept as it was. Without
     /// a stored id each read invents a new one, and edits find no rule to
-    /// change. nil when nothing needed an id.
+    /// change. A copy that somebody made in a settings file has the id of the
+    /// first rule, and a delete would remove both rules, so the copy gets a new
+    /// id. Returns `nil` when all ids are fine.
     static func addingMissingIDs(toStored json: String) -> String? {
         guard var rules = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [Any] else {
             return nil
         }
 
         var changed = false
+        var used: Set<UUID> = []
 
         for index in rules.indices {
-            if var rule = rules[index] as? [String: Any], rule["id"] == nil {
-                rule["id"] = UUID().uuidString
-                rules[index] = rule
-                changed = true
+            guard var rule = rules[index] as? [String: Any] else {
+                continue
             }
+
+            if let id = (rule["id"] as? String).flatMap(UUID.init(uuidString:)), used.insert(id).inserted {
+                continue
+            }
+
+            rule["id"] = UUID().uuidString
+            rules[index] = rule
+            changed = true
         }
 
         guard changed,
