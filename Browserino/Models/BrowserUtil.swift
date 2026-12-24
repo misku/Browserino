@@ -373,10 +373,7 @@ class BrowserUtil {
             return "--inprivate"
         }
 
-        if identifier.hasPrefix("org.mozilla.")
-            || identifier.hasPrefix("app.zen-browser.")
-            || identifier.hasPrefix("io.gitlab.librewolf")
-            || identifier.hasPrefix("net.waterfox.") {
+        if FirefoxContainerService.dataDirectoryName(for: identifier) != nil {
             return "--private-window"
         }
 

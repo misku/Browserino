@@ -364,13 +364,24 @@ struct FirefoxContainer: Hashable {
 @MainActor
 enum FirefoxContainerService {
     /// Where each Firefox family browser keeps profiles.ini, under
-    /// ~/Library/Application Support.
+    /// ~/Library/Application Support. The first prefix that fits counts.
     private static let dataDirectoryNames: [(prefix: String, name: String)] = [
+        // Floorp and LibreWolf changed their ID, so both are here twice.
+        ("app.floorp.", "Floorp"),
+        ("org.mozilla.floorp", "Floorp"),
         ("org.mozilla.", "Firefox"),
         ("app.zen-browser.", "zen"),
+        ("net.librewolf.", "librewolf"),
         ("io.gitlab.librewolf", "librewolf"),
         ("net.waterfox.", "Waterfox"),
     ]
+
+    /// `nil` for a browser that isn't based on Firefox.
+    static func dataDirectoryName(for bundleIdentifier: String) -> String? {
+        let identifier = bundleIdentifier.lowercased()
+
+        return dataDirectoryNames.first { identifier.hasPrefix($0.prefix) }?.name
+    }
 
     static let extensionPage = URL(string: "https://addons.mozilla.org/firefox/addon/open-url-in-container/")!
 
@@ -379,14 +390,13 @@ enum FirefoxContainerService {
 
     /// nil when the app is not a Firefox family browser with profiles on disk.
     static func dataDirectory(forAppAt app: URL) -> URL? {
-        guard let identifier = Bundle(url: app)?.bundleIdentifier?.lowercased(),
-              let entry = dataDirectoryNames.first(where: { identifier.hasPrefix($0.prefix) }),
+        guard let name = Bundle(url: app)?.bundleIdentifier.flatMap(dataDirectoryName),
               let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
         else {
             return nil
         }
 
-        let root = support.appending(path: entry.name)
+        let root = support.appending(path: name)
 
         // fileExists answers without permission, where reading may be refused.
         guard FileManager.default.fileExists(atPath: root.appending(path: "profiles.ini").path) else {
