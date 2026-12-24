@@ -188,7 +188,7 @@ struct RuleForm: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    TextField("Regex Pattern", text: $regex, prompt: Text("github\\.com/myorg"))
+                    TextField("Regex Pattern", text: $regex, prompt: Text(verbatim: "github\\.com/myorg"))
                         .font(.body.monospaced())
 
                     if let patternError {
