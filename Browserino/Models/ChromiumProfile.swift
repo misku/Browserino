@@ -515,23 +515,53 @@ enum FirefoxContainerService {
         return containers
     }
 
-    /// Whether the default profile has an extension that opens ext+container:
-    /// links. nil when that can't be read.
-    static func hasContainerExtension(forAppAt app: URL) -> Bool? {
-        guard let root = dataDirectory(forAppAt: app) else {
-            return nil
-        }
-
-        return ChromiumProfileService.withAccess(to: root) { () -> Bool? in
-            guard let profile = defaultProfile(in: root, forAppAt: app),
-                  let text = try? String(contentsOf: profile.appending(path: "extensions.json"), encoding: .utf8)
-            else {
-                return nil
+    private struct ExtensionsFile: Decodable {
+        struct Addon: Decodable {
+            struct Locale: Decodable {
+                let name: String?
             }
 
-            return text.contains("Open external links in a container")
-                || text.contains("Default Container Handler")
+            let id: String?
+            let active: Bool?
+            let defaultLocale: Locale?
         }
+
+        let addons: [Addon]
+    }
+
+    /// The extension of `extensionPage`.
+    private static let extensionID = "{f069aec0-43c5-4bbf-b6b4-df95c4326b98}"
+    private static let extensionNames = ["Open external links in a container", "Default Container Handler"]
+
+    /// The Browsers tab asks on each redraw, and the file can have several MB.
+    private static var recentExtensionChecks: [URL: (time: Date, hasExtension: Bool?)] = [:]
+
+    /// Whether the default profile has an extension that opens ext+container:
+    /// links, and the extension is turned on. Returns `nil` when that can't be
+    /// read.
+    static func hasContainerExtension(forAppAt app: URL) -> Bool? {
+        if let recent = recentExtensionChecks[app], -recent.time.timeIntervalSinceNow < memoLifetime {
+            return recent.hasExtension
+        }
+
+        let hasExtension = dataDirectory(forAppAt: app).flatMap { root in
+            ChromiumProfileService.withAccess(to: root) { () -> Bool? in
+                guard let profile = defaultProfile(in: root, forAppAt: app),
+                      let data = try? Data(contentsOf: profile.appending(path: "extensions.json")),
+                      let file = try? JSONDecoder().decode(ExtensionsFile.self, from: data)
+                else {
+                    return nil
+                }
+
+                return file.addons.contains { addon in
+                    addon.active == true
+                        && (addon.id == extensionID || extensionNames.contains(addon.defaultLocale?.name ?? ""))
+                }
+            }
+        }
+        recentExtensionChecks[app] = (Date(), hasExtension)
+
+        return hasExtension
     }
 
     @discardableResult
