@@ -61,7 +61,7 @@ struct PromptView: View {
 
     /// "example.com", or "example.com and 2 more links".
     private var linksLabel: String? {
-        guard let host = request.links.lazy.compactMap({ $0.host() }).first else {
+        guard let host = request.links.lazy.compactMap(\.hostWithPort).first else {
             return nil
         }
 

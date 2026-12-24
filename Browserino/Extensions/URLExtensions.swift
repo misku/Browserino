@@ -8,6 +8,15 @@
 import Foundation
 
 extension URL {
+    /// The host, with the port when the link has one, e.g. "localhost:3000".
+    var hostWithPort: String? {
+        guard let host = host() else {
+            return nil
+        }
+
+        return port.map { "\(host):\($0)" } ?? host
+    }
+
     func matchesHost(_ configuredHost: String) -> Bool {
         if configuredHost.isEmpty {
             return true
