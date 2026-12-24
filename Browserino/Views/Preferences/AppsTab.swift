@@ -125,7 +125,7 @@ private struct AppRow: View {
     }
 
     @ViewBuilder private var row: some View {
-        let bundle = Bundle(url: app.app)
+        let isInstalled = app.target.isInstalled
 
         HStack(spacing: 10) {
             IconButton(
@@ -149,7 +149,7 @@ private struct AppRow: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.tertiary)
 
-            if bundle != nil {
+            if isInstalled {
                 BrowserTargetIcon(target: app.target, badgeSize: 8)
                     .frame(width: 20, height: 20)
             } else {
@@ -158,11 +158,9 @@ private struct AppRow: View {
                     .frame(width: 20, height: 20)
             }
 
-            Text(bundle == nil
-                 ? "\(app.app.appDisplayName) (not installed)"
-                 : name)
+            Text(isInstalled ? name : "\(app.app.appDisplayName) (not installed)")
                 .foregroundStyle(
-                    bundle == nil || app.target.hasMissingProfile ? .secondary : .primary
+                    !isInstalled || app.target.hasMissingProfile ? .secondary : .primary
                 )
                 .lineLimit(1)
 
@@ -177,7 +175,7 @@ private struct AppRow: View {
                     .help("Opens links with the \(app.schemeOverride): scheme")
             }
 
-            if let browserId = bundle?.bundleIdentifier {
+            if isInstalled, let browserId = Bundle(url: app.app)?.bundleIdentifier {
                 ShortcutButton(
                     shortcutKey: app.target.shortcutKey(bundleIdentifier: browserId),
                     name: name,

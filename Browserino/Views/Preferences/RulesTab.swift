@@ -57,7 +57,7 @@ private struct TargetIcons: View {
                     HStack(spacing: Self.gap) {
                         ForEach(Array(shown.enumerated()), id: \.offset) { _, target in
                             VStack(spacing: 1) {
-                                if Bundle(url: target.app) != nil {
+                                if target.isInstalled {
                                     BrowserTargetIcon(target: target, badgeSize: 12)
                                         .frame(width: 32, height: 32)
                                         .opacity(target.hasMissingProfile ? 0.4 : 1)
@@ -103,7 +103,7 @@ private struct TargetIcons: View {
                                 .gridColumnAlignment(.trailing)
 
                             Group {
-                                if Bundle(url: target.app) != nil {
+                                if target.isInstalled {
                                     BrowserTargetIcon(target: target, badgeSize: 8)
                                 } else {
                                     Image(systemName: "questionmark.app.dashed")
@@ -218,7 +218,7 @@ private struct BrowserChooser: View {
 
     private func checkbox(_ target: BrowserTarget, number: Int?) -> some View {
         let isOn = targets.contains(target)
-        let isInstalled = Bundle(url: target.app) != nil
+        let isInstalled = target.isInstalled
         let isHidden = hidden.contains(target)
         let name = isInstalled
             ? names.name(of: target)
@@ -528,7 +528,7 @@ private struct BrowserLookup {
 
     @MainActor
     func name(of target: BrowserTarget) -> String {
-        guard Bundle(url: target.app) != nil else {
+        guard target.isInstalled else {
             return "\(target.app.appDisplayName) (not installed)"
         }
 
@@ -564,7 +564,7 @@ private struct BrowserLookup {
     /// Says that none of the chosen browsers is installed.
     @MainActor
     func missingWarning(for targets: [BrowserTarget], subject: String) -> String? {
-        guard !targets.isEmpty, targets.allSatisfy({ Bundle(url: $0.app) == nil }) else {
+        guard !targets.isEmpty, !targets.contains(where: \.isInstalled) else {
             return nil
         }
 
@@ -576,7 +576,7 @@ private struct BrowserLookup {
     @MainActor
     func privateWarning(for targets: [BrowserTarget]) -> String? {
         let unsupported = targets
-            .filter { Bundle(url: $0.app) != nil && BrowserUtil.privateArgument(for: $0) == nil }
+            .filter { $0.isInstalled && BrowserUtil.privateArgument(for: $0) == nil }
             .map { names.name(of: $0) }
 
         guard !unsupported.isEmpty else {

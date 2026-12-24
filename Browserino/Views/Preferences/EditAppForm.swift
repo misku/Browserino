@@ -83,7 +83,7 @@ struct AppForm: View {
         let host = original.host.isEmpty ? "any host" : original.host
         let message = "Links to \(host) will no longer offer \(names.name(of: original.target))."
 
-        return Bundle(url: original.app) == nil ? message : "\(message) The app itself stays on your Mac."
+        return original.target.isInstalled ? "\(message) The app itself stays on your Mac." : message
     }
 
     /// A caption over a field, the way the rest of the sheet labels things.
@@ -121,7 +121,7 @@ struct AppForm: View {
 
                 HStack(spacing: 8) {
                     if let target {
-                        if Bundle(url: target.app) != nil {
+                        if target.isInstalled {
                             BrowserTargetIcon(target: target, badgeSize: 10)
                                 .frame(width: 24, height: 24)
 

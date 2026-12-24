@@ -41,7 +41,7 @@ private struct BrowserRow: View {
     @FocusState private var nameFocused: Bool
 
     var body: some View {
-        let bundle = Bundle(url: browser.app)
+        let bundle = browser.isInstalled ? Bundle(url: browser.app) : nil
 
         HStack(spacing: BrowserColumns.spacing) {
             handle
