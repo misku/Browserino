@@ -475,6 +475,7 @@ private struct RuleRow: View {
             }
         }
         .clipped()
+        .rowMenu(of: handle)
     }
 }
 

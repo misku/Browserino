@@ -139,6 +139,7 @@ private struct BrowserRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .rowMenu(of: handle)
         .accessibilityAction(named: "Move Up") { moveUp?() }
         .accessibilityAction(named: "Move Down") { moveDown?() }
     }

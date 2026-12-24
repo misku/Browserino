@@ -121,8 +121,7 @@ enum HandleMenuItem {
     case separator
 }
 
-/// Runs a menu item's closure. NSMenuItem holds its target weakly, so the
-/// handle keeps these alive for as long as its menu exists.
+/// Runs a menu item's closure.
 @MainActor
 private final class HandleMenuTarget: NSObject {
     let handler: () -> Void
@@ -133,6 +132,80 @@ private final class HandleMenuTarget: NSObject {
 
     @objc func run() {
         handler()
+    }
+}
+
+@MainActor
+private extension NSMenu {
+    convenience init(_ items: [HandleMenuItem]) {
+        self.init()
+        autoenablesItems = false
+
+        for item in items {
+            switch item {
+            case .separator:
+                addItem(.separator())
+            case let .action(title, isEnabled, handler):
+                let target = HandleMenuTarget(handler)
+                let menuItem = NSMenuItem(title: title, action: #selector(HandleMenuTarget.run), keyEquivalent: "")
+                menuItem.target = target
+                // The item doesn't keep its target alive, but it keeps this.
+                menuItem.representedObject = target
+                menuItem.isEnabled = isEnabled
+                addItem(menuItem)
+            }
+        }
+    }
+}
+
+/// Opens the menu of the handle on a right-click anywhere in the row. All other
+/// clicks go to the controls below.
+private struct RowMenuArea: NSViewRepresentable {
+    let menu: [HandleMenuItem]
+
+    final class AreaView: NSView {
+        var items: [HandleMenuItem] = []
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent,
+                  event.type == .rightMouseDown
+                    || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
+            else {
+                return nil
+            }
+
+            // Text that is being edited keeps the text menu.
+            if let text = window?.firstResponder as? NSTextView,
+               text.convert(text.visibleRect, to: superview).contains(point) {
+                return nil
+            }
+
+            return super.hitTest(point)
+        }
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            NSMenu(items)
+        }
+    }
+
+    func makeNSView(context: Context) -> AreaView {
+        AreaView()
+    }
+
+    func updateNSView(_ nsView: AreaView, context: Context) {
+        nsView.items = menu
+    }
+}
+
+extension View {
+    /// Gives a whole row the menu of its handle.
+    func rowMenu(of handle: ReorderHandle?) -> some View {
+        overlay {
+            if let handle {
+                RowMenuArea(menu: handle.menu)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 }
 
@@ -150,6 +223,12 @@ struct ReorderHandle: View {
     /// The drag stopped without a drop: the handle left its window, or the
     /// window lost focus before the button came up.
     var onCancelled: () -> Void = {}
+    /// `nil` in the first row.
+    let moveUp: (() -> Void)?
+    /// `nil` in the last row.
+    let moveDown: (() -> Void)?
+    /// The handle got or lost the keyboard focus.
+    let onFocus: (Bool) -> Void
     var menu: [HandleMenuItem] = []
 
     var body: some View {
@@ -158,7 +237,7 @@ struct ReorderHandle: View {
             .foregroundStyle(isDragging ? .secondary : .tertiary)
             .frame(width: 16, height: 28)
             .overlay {
-                HandleArea(onChanged: onChanged, onEnded: onEnded, onCancelled: onCancelled, menu: menu)
+                HandleArea(handle: self)
             }
             .accessibilityHidden(true)
     }
@@ -172,26 +251,20 @@ struct ReorderHandle: View {
 }
 
 private struct HandleArea: NSViewRepresentable {
-    let onChanged: (CGFloat) -> Void
-    let onEnded: () -> Void
-    let onCancelled: () -> Void
-    let menu: [HandleMenuItem]
+    let handle: ReorderHandle
 
     final class HandleView: NSView {
-        var onChanged: (CGFloat) -> Void = { _ in }
-        var onEnded: () -> Void = {}
-        var onCancelled: () -> Void = {}
-        var items: [HandleMenuItem] = []
+        var handle: ReorderHandle
 
         private var start: NSPoint?
         private var startScroll: CGFloat = 0
         private var isDragging = false
-        private var menuTargets: [HandleMenuTarget] = []
         private var resignObserver: NSObjectProtocol?
 
-        override init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            toolTip = "Drag to reorder"
+        init(_ handle: ReorderHandle) {
+            self.handle = handle
+            super.init(frame: .zero)
+            toolTip = "Drag to reorder. Right-click for more."
         }
 
         required init?(coder: NSCoder) {
@@ -204,6 +277,43 @@ private struct HandleArea: NSViewRepresentable {
 
         override func resetCursorRects() {
             addCursorRect(bounds, cursor: .openHand)
+        }
+
+        /// Tab stops here like at a button, only with "Keyboard navigation" on.
+        /// A click doesn't move the focus.
+        override var acceptsFirstResponder: Bool {
+            NSApp.isFullKeyboardAccessEnabled && NSApp.currentEvent?.type != .leftMouseDown
+        }
+
+        override var focusRingMaskBounds: NSRect { bounds }
+
+        override func drawFocusRingMask() {
+            NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+        }
+
+        override func keyDown(with event: NSEvent) {
+            let hasOption = event.modifierFlags.contains(.option)
+
+            switch event.specialKey {
+            case .upArrow where hasOption:
+                handle.moveUp?()
+            case .downArrow where hasOption:
+                handle.moveDown?()
+            case nil where event.charactersIgnoringModifiers == " ":
+                NSMenu(handle.menu).popUp(positioning: nil, at: .zero, in: self)
+            default:
+                super.keyDown(with: event)
+            }
+        }
+
+        override func becomeFirstResponder() -> Bool {
+            handle.onFocus(true)
+            return super.becomeFirstResponder()
+        }
+
+        override func resignFirstResponder() -> Bool {
+            handle.onFocus(false)
+            return super.resignFirstResponder()
         }
 
         /// The scroll view's offset, so a drag that scrolls the list keeps the
@@ -250,7 +360,7 @@ private struct HandleArea: NSViewRepresentable {
             }
 
             isDragging = true
-            onChanged(distance)
+            handle.onChanged(distance)
         }
 
         override func mouseUp(with event: NSEvent) {
@@ -277,9 +387,9 @@ private struct HandleArea: NSViewRepresentable {
             if isDragging {
                 isDragging = false
                 if commit {
-                    onEnded()
+                    handle.onEnded()
                 } else {
-                    onCancelled()
+                    handle.onCancelled()
                 }
             }
         }
@@ -291,44 +401,14 @@ private struct HandleArea: NSViewRepresentable {
 
             super.viewWillMove(toWindow: newWindow)
         }
-
-        override func menu(for event: NSEvent) -> NSMenu? {
-            guard !items.isEmpty else {
-                return nil
-            }
-
-            let menu = NSMenu()
-            menu.autoenablesItems = false
-            menuTargets = []
-
-            for item in items {
-                switch item {
-                case .separator:
-                    menu.addItem(.separator())
-                case let .action(title, isEnabled, handler):
-                    let target = HandleMenuTarget(handler)
-                    menuTargets.append(target)
-
-                    let menuItem = NSMenuItem(title: title, action: #selector(HandleMenuTarget.run), keyEquivalent: "")
-                    menuItem.target = target
-                    menuItem.isEnabled = isEnabled
-                    menu.addItem(menuItem)
-                }
-            }
-
-            return menu
-        }
     }
 
     func makeNSView(context: Context) -> HandleView {
-        HandleView()
+        HandleView(handle)
     }
 
     func updateNSView(_ nsView: HandleView, context: Context) {
-        nsView.onChanged = onChanged
-        nsView.onEnded = onEnded
-        nsView.onCancelled = onCancelled
-        nsView.items = menu
+        nsView.handle = handle
     }
 }
 
@@ -342,6 +422,8 @@ private final class ReorderModel<ID: Hashable>: ObservableObject {
     @Published var translation: CGFloat = 0
     var draggedIndex = 0
     var heights: [ID: CGFloat] = [:]
+    /// The row whose handle has the keyboard focus.
+    var focused: ID?
 }
 
 /// A vertical stack whose rows are reordered by dragging their handle.
@@ -429,8 +511,27 @@ struct ReorderableStack<Item, ID: Hashable, Row: View>: View {
         return 0
     }
 
-    private func handle(for entry: Entry, ids: [ID]) -> ReorderHandle {
-        ReorderHandle(
+    private func handle(for entry: Entry, ids: [ID], in list: ScrollViewProxy) -> ReorderHandle {
+        func show(_ id: ID) {
+            withAnimation(.snappy(duration: 0.2)) {
+                list.scrollTo(id)
+            }
+        }
+
+        func moveRow(to index: Int) {
+            // The focus moves along, so the new place has to be visible. Until
+            // the move, the row at `index` is there.
+            if model.focused == entry.id {
+                show(ids[index])
+            }
+
+            move(entry.index, index)
+        }
+
+        let moveUp = entry.index > 0 ? { moveRow(to: entry.index - 1) } : nil
+        let moveDown = entry.index < ids.count - 1 ? { moveRow(to: entry.index + 1) } : nil
+
+        return ReorderHandle(
             isDragging: model.dragged == entry.id,
             onChanged: { distance in
                 // A new drag, or one whose end never arrived (its row went
@@ -470,30 +571,43 @@ struct ReorderableStack<Item, ID: Hashable, Row: View>: View {
                     model.translation = 0
                 }
             },
+            moveUp: moveUp,
+            moveDown: moveDown,
+            onFocus: { hasFocus in
+                if hasFocus {
+                    model.focused = entry.id
+                    show(entry.id)
+                } else if model.focused == entry.id {
+                    model.focused = nil
+                }
+            },
             menu: [
-                .action("Move Up", isEnabled: entry.index > 0) {
-                    move(entry.index, entry.index - 1)
-                },
-                .action("Move Down", isEnabled: entry.index < ids.count - 1) {
-                    move(entry.index, entry.index + 1)
-                },
+                .action("Move Up", isEnabled: moveUp != nil) { moveUp?() },
+                .action("Move Down", isEnabled: moveDown != nil) { moveDown?() },
                 .action("Move to Top", isEnabled: entry.index > 0) {
-                    move(entry.index, 0)
+                    moveRow(to: 0)
                 },
                 .action("Move to Bottom", isEnabled: entry.index < ids.count - 1) {
-                    move(entry.index, ids.count - 1)
+                    moveRow(to: ids.count - 1)
                 },
             ]
         )
     }
 
     var body: some View {
+        ScrollViewReader { list in
+            rows(in: list)
+        }
+    }
+
+    @ViewBuilder
+    private func rows(in list: ScrollViewProxy) -> some View {
         let allEntries = self.entries
         let ids = allEntries.map(\.id)
 
         VStack(spacing: spacing) {
             ForEach(allEntries) { entry in
-                row(entry.item, entry.index, handle(for: entry, ids: ids))
+                row(entry.item, entry.index, handle(for: entry, ids: ids, in: list))
                     .background {
                         // Heights only: where a row sits follows from the rows
                         // above it, and recording this redraws nothing.
