@@ -358,8 +358,8 @@ private struct RuleRow: View {
         HStack(spacing: 4) {
             Text(title)
                 .font(isPattern ? .body.monospaced() : .body.weight(.semibold))
-                .lineLimit(1)
-                .truncationMode(.middle)
+                .lineLimit(2)
+                .truncationMode(.tail)
 
             if let port {
                 Text(":\(String(port))" + (portEnd.map { "-\(String($0))" } ?? ""))
