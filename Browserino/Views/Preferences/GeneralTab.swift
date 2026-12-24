@@ -246,6 +246,8 @@ struct GeneralTab: View {
                     Text("⌥⌘C").tag(false)
                     Text("⌘C").tag(true)
                 }
+
+                LabeledContent("Private window", value: "Hold Shift while choosing")
             }
 
             Section("Startup") {

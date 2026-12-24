@@ -36,10 +36,17 @@ struct PromptView: View {
 
     @State private var opacityAnimation = 0.0
     @State private var selected = 0
+    @State private var isShiftDown = false
+    @State private var modifierMonitor: Any?
     @FocusState private var focused: Bool
 
     private var offer: PickerOffer {
         request.offer
+    }
+
+    /// Whether a choice opens a private window right now. Shift switches it.
+    private var opensPrivately: Bool {
+        offer.isIncognito != isShiftDown
     }
 
     /// The height that shows all rows, up to ten. With more rows it ends in the
@@ -108,21 +115,26 @@ struct PromptView: View {
         }
     }
 
-    /// Says when a choice opens a private window.
+    /// Says when a choice doesn't open a normal window, and when Shift changes
+    /// the private window of a rule to a normal window.
     @ViewBuilder private var windowKind: some View {
-        if offer.isIncognito {
+        if opensPrivately || offer.isIncognito {
             HStack(spacing: 6) {
-                Image(systemName: "hand.raised.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
+                if opensPrivately {
+                    Image(systemName: "hand.raised.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                }
 
-                Text("Private window")
+                Text(opensPrivately ? "Private window" : "Normal window")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize()
             }
-            .help("This rule opens a private window. Hold Shift for a normal one.")
+            .help(offer.isIncognito
+                ? "This rule opens a private window. Hold Shift for a normal one."
+                : "Holding Shift opens a private window.")
         }
     }
 
@@ -190,7 +202,7 @@ struct PromptView: View {
                             PromptItem(
                                 target: browser,
                                 title: browser.displayName(using: nameMap),
-                                note: offer.isIncognito && BrowserUtil.privateArgument(for: browser) == nil
+                                note: opensPrivately && BrowserUtil.privateArgument(for: browser) == nil
                                     ? "normal window" : nil,
                                 shortcut: shortcut(for: browser)
                             ) { withShift in
@@ -286,10 +298,20 @@ struct PromptView: View {
                     .keyboardShortcut(.cancelAction)
                 }
                 .onAppear {
+                    isShiftDown = NSEvent.modifierFlags.contains(.shift)
+                    modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
+                        isShiftDown = event.modifierFlags.contains(.shift)
+                        return event
+                    }
+
                     focused.toggle()
                     withAnimation(.interactiveSpring(duration: 0.3)) {
                         opacityAnimation = 1
                     }
+                }
+                .onDisappear {
+                    modifierMonitor.map(NSEvent.removeMonitor)
+                    modifierMonitor = nil
                 }
                 .scrollEdgeEffectDisabledCompat()
             }
