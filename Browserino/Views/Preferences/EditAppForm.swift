@@ -16,7 +16,7 @@ struct AppForm: View {
     var onDelete: (() -> Void)? = nil
 
     @AppStorage("browsers") private var browsers: [BrowserTarget] = []
-    @AppStorage("browserNames") private var names: [String: String] = [:]
+    @AppStorage("browserNames") private var storedNames: [String: String] = [:]
 
     @State private var host: String = ""
     @State private var target: BrowserTarget?
@@ -56,6 +56,10 @@ struct AppForm: View {
         return scheme.isEmpty || App.isValidScheme(scheme) ? scheme : nil
     }
 
+    private var names: BrowserNames {
+        BrowserNames(browsers: browsers, stored: storedNames)
+    }
+
     /// Links go to a listed browser through a rule. Chrome counts as listed
     /// when the list has one of its profiles. Safari has several paths, because
     /// the one in Applications is a link.
@@ -79,7 +83,7 @@ struct AppForm: View {
         }
 
         let host = original.host.isEmpty ? "any host" : original.host
-        let message = "Links to \(host) will no longer offer \(original.target.displayName(using: names))."
+        let message = "Links to \(host) will no longer offer \(names.name(of: original.target))."
 
         return Bundle(url: original.app) == nil ? message : "\(message) The app itself stays on your Mac."
     }
@@ -117,7 +121,7 @@ struct AppForm: View {
                             BrowserTargetIcon(target: target, badgeSize: 10)
                                 .frame(width: 24, height: 24)
 
-                            Text(target.displayName(using: names))
+                            Text(names.name(of: target))
                                 .lineLimit(1)
                         } else {
                             Image(systemName: "questionmark.app.dashed")
@@ -143,7 +147,7 @@ struct AppForm: View {
                 .frame(minHeight: 24)
 
                 if let target, isListedBrowser {
-                    Label("\(target.displayName(using: names)) is in your Browsers list. Use a rule to send links to it.", systemImage: "exclamationmark.triangle.fill")
+                    Label("\(names.name(of: target)) is in your Browsers list. Use a rule to send links to it.", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(.red)
                 } else {

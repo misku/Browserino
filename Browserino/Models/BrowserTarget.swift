@@ -203,3 +203,37 @@ extension BrowserTarget {
         return image
     }
 }
+
+/// The names that tell listed browsers apart. Two Chrome profiles can both be
+/// called "Work account", and so can a Brave profile.
+@MainActor
+struct BrowserNames {
+    private let stored: [String: String]
+    /// The listed browsers with this name.
+    private let holders: [String: [BrowserTarget]]
+
+    init(browsers: [BrowserTarget], stored: [String: String]) {
+        self.stored = stored
+        holders = Dictionary(grouping: browsers) { $0.displayName(using: stored) }
+    }
+
+    /// "Work account" when no other browser has this name, else "Work account
+    /// (Brave Browser)", or "Work account (Google Chrome, Profile 2)" when the
+    /// same browser has it twice.
+    func name(of target: BrowserTarget) -> String {
+        let name = target.displayName(using: stored)
+        let browser = Bundle(url: target.app)?.appDisplayName ?? target.app.appDisplayName
+        let others = (holders[name] ?? []).filter { $0 != target }
+
+        // A browser that has its default name can't be told apart by it.
+        guard !others.isEmpty, name != browser else {
+            return name
+        }
+
+        if let part = target.profile ?? target.container, others.contains(where: { $0.app == target.app }) {
+            return "\(name) (\(browser), \(part))"
+        }
+
+        return "\(name) (\(browser))"
+    }
+}

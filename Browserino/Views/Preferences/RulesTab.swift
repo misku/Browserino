@@ -153,6 +153,8 @@ private struct BrowserCheckbox: View {
 
                 Text(name)
                     .lineLimit(1)
+                    // Two names can differ only at the end.
+                    .truncationMode(.middle)
                     .foregroundStyle(isHidden || !isInstalled ? .secondary : .primary)
 
                 if isHidden {
@@ -187,7 +189,7 @@ private struct BrowserChooser: View {
     let heading: String
     let browsers: [BrowserTarget]
     let hidden: [BrowserTarget]
-    let names: [String: String]
+    let names: BrowserNames
     let targets: [BrowserTarget]
     let setTargets: ([BrowserTarget]) -> Void
     let chooseOtherApp: () -> Void
@@ -209,7 +211,7 @@ private struct BrowserChooser: View {
         let isInstalled = Bundle(url: target.app) != nil
         let isHidden = hidden.contains(target)
         let name = isInstalled
-            ? target.displayName(using: names)
+            ? names.name(of: target)
             : "\(target.app.appDisplayName) (not installed)"
 
         return BrowserCheckbox(
@@ -487,13 +489,14 @@ private extension View {
 private struct BrowserLookup {
     let browsers: [BrowserTarget]
     let hidden: [BrowserTarget]
-    let names: [String: String]
+    let names: BrowserNames
     private let positions: [BrowserTarget: Int]
 
+    @MainActor
     init(browsers: [BrowserTarget], hidden: [BrowserTarget], names: [String: String]) {
         self.browsers = browsers
         self.hidden = hidden
-        self.names = names
+        self.names = BrowserNames(browsers: browsers, stored: names)
         positions = Dictionary(
             browsers.enumerated().map { ($0.element, $0.offset + 1) },
             uniquingKeysWith: { first, _ in first }
@@ -510,7 +513,7 @@ private struct BrowserLookup {
             return "\(target.app.appDisplayName) (not installed)"
         }
 
-        let name = target.displayName(using: names)
+        let name = names.name(of: target)
 
         return positions[target] != nil ? name : "\(name) (not in Browsers list)"
     }
@@ -555,7 +558,7 @@ private struct BrowserLookup {
     func privateWarning(for targets: [BrowserTarget]) -> String? {
         let unsupported = targets
             .filter { Bundle(url: $0.app) != nil && BrowserUtil.privateArgument(for: $0) == nil }
-            .map { $0.displayName(using: names) }
+            .map { names.name(of: $0) }
 
         guard !unsupported.isEmpty else {
             return nil

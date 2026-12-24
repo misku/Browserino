@@ -171,7 +171,7 @@ struct ShortcutBottomBar<Actions: View>: View {
     @AppStorage("shortcuts") private var shortcuts: [String: String] = [:]
     @AppStorage("browsers") private var browsers: [BrowserTarget] = []
     @AppStorage("apps") private var apps: [App] = []
-    @AppStorage("browserNames") private var names: [String: String] = [:]
+    @AppStorage("browserNames") private var storedNames: [String: String] = [:]
 
     /// `nil` when neither tab lists the browser that had the key, because then
     /// nothing changed on screen.
@@ -184,7 +184,9 @@ struct ShortcutBottomBar<Actions: View>: View {
             return nil
         }
 
-        return "\(moved.key) was moved here from \(owner.displayName(using: names))."
+        let names = BrowserNames(browsers: browsers, stored: storedNames)
+
+        return "\(moved.key) was moved here from \(names.name(of: owner))."
     }
 
     private var undo: (() -> Void)? {

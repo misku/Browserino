@@ -40,6 +40,8 @@ struct PromptItem: View {
                 Text(title)
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
+                    // Two names can differ only at the end.
+                    .truncationMode(.middle)
 
                 Spacer(minLength: 8)
 

@@ -105,18 +105,18 @@ extension LinkRouter.Route {
     /// The answer of "Check a link", e.g. "The rule example.com takes it. Opens
     /// in Safari."
     @MainActor
-    func summary(names: [String: String]) -> String {
+    func summary(names: BrowserNames) -> String {
         let taker = rule.map { "The rule \($0.title) takes it." } ?? "No rule matches."
 
         switch destination {
         case .app(let app):
-            return "\(taker) The App \(app.target.displayName(using: names)) opens it."
+            return "\(taker) The App \(names.name(of: app.target)) opens it."
 
         case .browser(let target, let isIncognito):
             let opens = rule == nil ? "All Other Links opens it in" : "Opens in"
             let isPrivate = isIncognito && BrowserUtil.privateArgument(for: target) != nil
 
-            return "\(taker) \(opens) \(target.displayName(using: names))\(isPrivate ? " in a private window" : "")."
+            return "\(taker) \(opens) \(names.name(of: target))\(isPrivate ? " in a private window" : "")."
 
         case .picker(let offer):
             let shows = rule == nil ? "All Other Links shows" : "Shows"
@@ -127,7 +127,7 @@ extension LinkRouter.Route {
             }
             let apps = switch offer.apps.count {
             case 0: ""
-            case 1: " and the App \(offer.apps[0].target.displayName(using: names))"
+            case 1: " and the App \(names.name(of: offer.apps[0].target))"
             case let count: " and \(count) Apps"
             }
 

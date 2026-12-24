@@ -22,7 +22,8 @@ final class PickerRequest: ObservableObject {
 }
 
 struct PromptView: View {
-    @AppStorage("browserNames") private var names: [String: String] = [:]
+    @AppStorage("browserNames") private var storedNames: [String: String] = [:]
+    @AppStorage("browsers") private var allBrowsers: [BrowserTarget] = []
     @AppStorage("shortcuts") private var shortcuts: [String: String] = [:]
 
     @AppStorage("copy_closeAfterCopy") private var closeAfterCopy: Bool = false
@@ -191,7 +192,7 @@ struct PromptView: View {
         let rowCount = appList.count + browserList.count
         // Decoded once per redraw, which keeps a long list responsive while
         // arrowing through it.
-        let nameMap = names
+        let names = BrowserNames(browsers: allBrowsers, stored: storedNames)
 
         VStack(spacing: 8) {
             ScrollViewReader { scrollViewProxy in
@@ -201,7 +202,7 @@ struct PromptView: View {
                             ForEach(Array(appList.enumerated()), id: \.offset) { index, app in
                                 PromptItem(
                                     target: app.target,
-                                    title: app.target.displayName(using: nameMap),
+                                    title: names.name(of: app.target),
                                     shortcut: shortcut(for: app.target)
                                 ) { _ in
                                     openUrls(in: app)
@@ -221,7 +222,7 @@ struct PromptView: View {
                             index, browser in
                             PromptItem(
                                 target: browser,
-                                title: browser.displayName(using: nameMap),
+                                title: names.name(of: browser),
                                 note: opensPrivately && BrowserUtil.privateArgument(for: browser) == nil
                                     ? "normal window" : nil,
                                 shortcut: shortcut(for: browser)
@@ -242,7 +243,7 @@ struct PromptView: View {
                             ForEach(Array(appList.enumerated()), id: \.offset) { index, app in
                                 PromptItem(
                                     target: app.target,
-                                    title: app.target.displayName(using: nameMap),
+                                    title: names.name(of: app.target),
                                     shortcut: shortcut(for: app.target)
                                 ) { _ in
                                     openUrls(in: app)

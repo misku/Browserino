@@ -46,11 +46,10 @@ struct App: Codable, Hashable {
 
 private struct AppRow: View {
     let app: App
+    let name: String
     let isListedBrowser: Bool
     @Binding var movedShortcut: MovedShortcut?
     let edit: () -> Void
-
-    @AppStorage("browserNames") private var names: [String: String] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -58,7 +57,7 @@ private struct AppRow: View {
 
             if isListedBrowser {
                 Label(
-                    "Never used: \(app.target.displayName(using: names)) is in your Browsers list. Use a rule instead.",
+                    "Never used: \(name) is in your Browsers list. Use a rule instead.",
                     systemImage: "exclamationmark.triangle"
                 )
                 .font(.callout)
@@ -101,7 +100,7 @@ private struct AppRow: View {
 
             Text(bundle == nil
                  ? "\(app.app.appDisplayName) (not installed)"
-                 : app.target.displayName(using: names))
+                 : name)
                 .foregroundStyle(
                     bundle == nil || app.target.hasMissingProfile ? .secondary : .primary
                 )
@@ -138,12 +137,15 @@ private struct EditingApp: Identifiable {
 struct AppsTab: View {
     @AppStorage("apps") private var apps: [App] = []
     @AppStorage("browsers") private var browsers: [BrowserTarget] = []
+    @AppStorage("browserNames") private var storedNames: [String: String] = [:]
 
     @State private var addPresented = false
     @State private var editing: EditingApp?
     @State private var movedShortcut: MovedShortcut?
 
     var body: some View {
+        let names = BrowserNames(browsers: browsers, stored: storedNames)
+
         VStack(alignment: .leading, spacing: 12) {
             ScrollView {
                 if apps.isEmpty {
@@ -161,6 +163,7 @@ struct AppsTab: View {
 
                             AppRow(
                                 app: app,
+                                name: names.name(of: app.target),
                                 isListedBrowser: browsers.contains(app.target),
                                 movedShortcut: $movedShortcut
                             ) {
