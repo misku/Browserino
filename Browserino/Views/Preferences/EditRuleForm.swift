@@ -223,6 +223,10 @@ struct RuleForm: View {
                         Label(patternError, systemImage: "exclamationmark.triangle.fill")
                             .font(.callout)
                             .foregroundStyle(.red)
+                    } else if pattern.contains(where: { !$0.isASCII }) {
+                        Text("Links use encoded letters, e.g. %C3%BC for ü. Copy this part from the browser's address bar.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
 
                     LabeledContent(isRange ? "Port range" : "Port") {
