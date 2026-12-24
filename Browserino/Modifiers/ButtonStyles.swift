@@ -567,6 +567,8 @@ struct RowDivider: View {
 /// The bar under a list: actions on the leading side, a hint on the trailing.
 struct ListBottomBar<Actions: View>: View {
     let hint: String
+    /// Takes back what the hint says, with a button after it.
+    var undo: (() -> Void)? = nil
     @ViewBuilder let actions: Actions
 
     var body: some View {
@@ -579,6 +581,11 @@ struct ListBottomBar<Actions: View>: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.trailing)
+
+            if let undo {
+                Button("Undo", action: undo)
+                    .padding(.leading, 4)
+            }
         }
         .padding(.top, 10)
     }

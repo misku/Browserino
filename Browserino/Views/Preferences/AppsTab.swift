@@ -47,6 +47,7 @@ struct App: Codable, Hashable {
 private struct AppRow: View {
     let app: App
     let isListedBrowser: Bool
+    @Binding var movedShortcut: MovedShortcut?
     let edit: () -> Void
 
     @AppStorage("browserNames") private var names: [String: String] = [:]
@@ -118,7 +119,8 @@ private struct AppRow: View {
 
             if let browserId = bundle?.bundleIdentifier {
                 ShortcutButton(
-                    shortcutKey: app.target.shortcutKey(bundleIdentifier: browserId)
+                    shortcutKey: app.target.shortcutKey(bundleIdentifier: browserId),
+                    moved: $movedShortcut
                 )
             }
         }
@@ -139,6 +141,7 @@ struct AppsTab: View {
 
     @State private var addPresented = false
     @State private var editing: EditingApp?
+    @State private var movedShortcut: MovedShortcut?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -156,7 +159,11 @@ struct AppsTab: View {
                                 RowDivider(leadingInset: 46)
                             }
 
-                            AppRow(app: app, isListedBrowser: browsers.contains(app.target)) {
+                            AppRow(
+                                app: app,
+                                isListedBrowser: browsers.contains(app.target),
+                                movedShortcut: $movedShortcut
+                            ) {
                                 editing = EditingApp(id: index, app: app)
                             }
                         }
@@ -165,13 +172,17 @@ struct AppsTab: View {
             }
             .scrollEdgeEffectDisabledCompat()
 
-            ListBottomBar(hint: "A matching app joins the picker, or opens directly if set in General. Rules with browsers go first and leave apps out.") {
+            ShortcutBottomBar(
+                hint: "A matching app joins the picker, or opens directly if set in General. Rules with browsers go first and leave apps out.",
+                moved: $movedShortcut
+            ) {
                 IconButton(systemImage: "plus", help: "Add an app for a host") {
                     addPresented = true
                 }
             }
         }
         .padding(20)
+        .onChange(of: apps) { movedShortcut = nil }
         .sheet(isPresented: $addPresented) {
             AppForm(
                 original: nil,

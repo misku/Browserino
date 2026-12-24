@@ -32,8 +32,21 @@ enum PickerShortcut {
     }
 }
 
+/// A key that a browser just took from another browser.
+struct MovedShortcut: Equatable {
+    let key: String
+    /// The shortcut key of the browser that had it.
+    let owner: String
+    /// All shortcuts before the move, for Undo.
+    let before: [String: String]
+    /// All shortcuts after the move, to notice the next change.
+    let after: [String: String]
+}
+
 struct ShortcutButton: View {
     let shortcutKey: String
+    /// Set when the recorded key belonged to another browser.
+    @Binding var moved: MovedShortcut?
 
     @AppStorage("shortcuts") private var shortcuts: [String: String] = [:]
 
@@ -67,9 +80,13 @@ struct ShortcutButton: View {
         }
 
         // One key opens one browser, so taking a key moves it here.
-        var updated = shortcuts.filter { $0.value != key }
-        updated[shortcutKey] = key
-        shortcuts = updated
+        let before = shortcuts
+        var after = before.filter { $0.value != key }
+        after[shortcutKey] = key
+        shortcuts = after
+        moved = before
+            .first { $0.value == key && $0.key != shortcutKey }
+            .map { MovedShortcut(key: key, owner: $0.key, before: before, after: after) }
         isRecording = false
 
         return .handled
@@ -140,6 +157,55 @@ struct ShortcutButton: View {
                     ?? "Record a key that opens this browser from the picker"
             )
             .accessibilityLabel(recordedKey.map { "Shortcut \($0)" } ?? "Record shortcut")
+        }
+    }
+}
+
+/// The bar under a list with shortcuts. After a key was moved, it names the
+/// browser that had the key and offers Undo instead of showing the hint.
+struct ShortcutBottomBar<Actions: View>: View {
+    let hint: String
+    @Binding var moved: MovedShortcut?
+    @ViewBuilder let actions: Actions
+
+    @AppStorage("shortcuts") private var shortcuts: [String: String] = [:]
+    @AppStorage("browsers") private var browsers: [BrowserTarget] = []
+    @AppStorage("apps") private var apps: [App] = []
+    @AppStorage("browserNames") private var names: [String: String] = [:]
+
+    /// `nil` when neither tab lists the browser that had the key, because then
+    /// nothing changed on screen.
+    private var notice: String? {
+        guard let moved,
+              let owner = (browsers + apps.map(\.target)).first(where: {
+                  Bundle(url: $0.app)?.bundleIdentifier.map($0.shortcutKey) == moved.owner
+              })
+        else {
+            return nil
+        }
+
+        return "\(moved.key) was moved here from \(owner.displayName(using: names))."
+    }
+
+    private var undo: (() -> Void)? {
+        guard notice != nil, let before = moved?.before else {
+            return nil
+        }
+
+        return { shortcuts = before }
+    }
+
+    var body: some View {
+        ListBottomBar(hint: notice ?? hint, undo: undo) {
+            actions
+        }
+        .onChange(of: shortcuts) { _, shortcuts in
+            if shortcuts != moved?.after {
+                moved = nil
+            }
+        }
+        .onDisappear {
+            moved = nil
         }
     }
 }

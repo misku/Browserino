@@ -28,6 +28,7 @@ private struct BrowserRow: View {
     let isHidden: Bool
     @Binding var name: String
     @Binding var privateArg: String
+    @Binding var movedShortcut: MovedShortcut?
     let toggleHidden: () -> Void
     let remove: () -> Void
     /// Reordering for VoiceOver, which can't drag the handle.
@@ -99,8 +100,11 @@ private struct BrowserRow: View {
                 }
 
                 if let browserId = bundle.bundleIdentifier {
-                    ShortcutButton(shortcutKey: browser.shortcutKey(bundleIdentifier: browserId))
-                        .frame(width: BrowserColumns.key)
+                    ShortcutButton(
+                        shortcutKey: browser.shortcutKey(bundleIdentifier: browserId),
+                        moved: $movedShortcut
+                    )
+                    .frame(width: BrowserColumns.key)
                 } else {
                     Color.clear.frame(width: BrowserColumns.key, height: 1)
                 }
@@ -145,6 +149,7 @@ struct BrowsersTab: View {
 
     @State private var locationsPresented = false
     @State private var hasScanned = false
+    @State private var movedShortcut: MovedShortcut?
 
     private func privateArg(for key: String) -> Binding<String> {
         return .init(
@@ -224,6 +229,7 @@ struct BrowsersTab: View {
             isHidden: snapshot.hidden.contains(browser),
             name: name(for: browser, key: browser.shortcutKey(bundleIdentifier: bundleId)),
             privateArg: privateArg(for: bundleId),
+            movedShortcut: $movedShortcut,
             toggleHidden: {
                 if let index = hiddenBrowsers.firstIndex(of: browser) {
                     hiddenBrowsers.remove(at: index)
@@ -367,7 +373,7 @@ struct BrowsersTab: View {
             }
             .scrollEdgeEffectDisabledCompat()
 
-            ListBottomBar(hint: "Drag to set the picker order.") {
+            ShortcutBottomBar(hint: "Drag to set the picker order.", moved: $movedShortcut) {
                 IconButton(
                     systemImage: "arrow.clockwise",
                     help: "Scan again for installed browsers and profiles",
@@ -381,6 +387,10 @@ struct BrowsersTab: View {
             }
         }
         .padding(20)
+        .onChange(of: browsers) { movedShortcut = nil }
+        .onChange(of: hiddenBrowsers) { movedShortcut = nil }
+        .onChange(of: names) { movedShortcut = nil }
+        .onChange(of: privateArgs) { movedShortcut = nil }
         .onAppear {
             // Once per Settings window: the merge keeps the user's order and is
             // idempotent, so this picks up profiles added since the last visit
