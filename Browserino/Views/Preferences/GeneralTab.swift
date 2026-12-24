@@ -89,6 +89,12 @@ private struct FileProblem {
     let message: String
 }
 
+/// The rows whose result stays on screen.
+private enum ResultRow {
+    case backUp
+    case reset
+}
+
 struct GeneralTab: View {
     @State private var isDefault = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -98,7 +104,8 @@ struct GeneralTab: View {
     @State private var pendingImport: PendingImport?
     @State private var problem: FileProblem?
     @State private var confirmReset = false
-    @State private var status: String?
+    /// What the last export, import or reset did.
+    @State private var result: (row: ResultRow, text: String)?
     @AppStorage("copy_closeAfterCopy") private var closeAfterCopy: Bool = false
     @AppStorage("copy_alternativeShortcut") private var alternativeShortcut: Bool = false
     @AppStorage("showInMenuBar") private var showInMenuBar: Bool = true
@@ -113,19 +120,22 @@ struct GeneralTab: View {
         return Bundle(url: browserUrl)?.bundleIdentifier
     }
 
-    /// Says what happened next to the buttons for a few seconds, instead of in a
-    /// console nobody reads.
-    private func show(_ message: String) {
-        status = message
+    private func fail(_ title: String, _ message: String) {
+        result = nil
+        problem = FileProblem(title: title, message: message)
+    }
 
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(4))
-            if status == message {
-                status = nil
-            }
+    /// The label of a row, with the result below it.
+    @ViewBuilder private func label(_ title: String, for row: ResultRow) -> some View {
+        Text(title)
+
+        if let result, result.row == row {
+            Text(result.text)
+                .font(.callout)
+                .foregroundStyle(.secondary)
         }
     }
-    
+
     func exportSettings() {
         let defaults = UserDefaults.standard
         var appSettings: [String: Any] = [:]
@@ -168,9 +178,9 @@ struct GeneralTab: View {
             }
 
             guard let readable else {
-                problem = FileProblem(
-                    title: "\(url.lastPathComponent) can't be imported",
-                    message: "The setting \"\(setting.name)\" has a value that Browserino can't read. Nothing was changed."
+                fail(
+                    "\(url.lastPathComponent) can't be imported",
+                    "The setting \"\(setting.name)\" has a value that Browserino can't read. Nothing was changed."
                 )
                 return
             }
@@ -179,9 +189,9 @@ struct GeneralTab: View {
         }
 
         guard !values.isEmpty else {
-            problem = FileProblem(
-                title: "\(url.lastPathComponent) can't be imported",
-                message: "It isn't a Browserino settings file. Nothing was changed. Choose a file made with Export…."
+            fail(
+                "\(url.lastPathComponent) can't be imported",
+                "It isn't a Browserino settings file. Nothing was changed. Choose a file made with Export…."
             )
             return
         }
@@ -197,17 +207,17 @@ struct GeneralTab: View {
 
     /// Replaces, not merges: a setting that the backup doesn't have goes back
     /// to its default, so nothing from before keeps routing links.
-    private func replaceSettings(with values: [String: Any]) {
+    private func replaceSettings(with file: PendingImport) {
         let defaults = UserDefaults.standard
         for key in SettingsBackup.settings.map(\.key) {
-            if let value = values[key] {
+            if let value = file.values[key] {
                 defaults.set(value, forKey: key)
             } else {
                 defaults.removeObject(forKey: key)
             }
         }
 
-        show("Settings imported.")
+        result = (.backUp, "Imported from \(file.fileName)")
     }
 
     func resetSettings() {
@@ -217,7 +227,7 @@ struct GeneralTab: View {
             defaults.removeObject(forKey: key)
         }
 
-        show("All settings were reset.")
+        result = (.reset, "All settings were reset")
     }
     
     var body: some View {
@@ -289,8 +299,8 @@ struct GeneralTab: View {
                     }
             }
 
-            Section {
-                LabeledContent("Back up") {
+            Section("Settings") {
+                LabeledContent {
                     HStack {
                         Button("Export…") {
                             exportSettings()
@@ -302,21 +312,17 @@ struct GeneralTab: View {
                         }
                         .help("Replace your settings with ones from a file")
                     }
+                } label: {
+                    label("Back up", for: .backUp)
                 }
 
-                LabeledContent("Reset all settings") {
+                LabeledContent {
                     Button("Reset…", role: .destructive) {
                         confirmReset = true
                     }
                     .help("Erase every Browserino setting")
-                }
-            } header: {
-                Text("Settings")
-            } footer: {
-                if let status {
-                    Text(status)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                } label: {
+                    label("Reset all settings", for: .reset)
                 }
             }
         }
@@ -325,26 +331,34 @@ struct GeneralTab: View {
         .onAppear {
             isDefault = defaultBrowser() == Bundle.main.bundleIdentifier
         }
+        .onDisappear {
+            result = nil
+        }
         .fileExporter(
             isPresented: $showingExportPicker,
             document: exportDocument,
             contentType: .json,
             defaultFilename: "browserino-settings"
-        ) { result in
-            switch result {
+        ) {
+            switch $0 {
             case .success(let url):
-                show("Settings saved to \(url.lastPathComponent).")
+                result = (.backUp, "Saved to \(url.lastPathComponent)")
             case .failure(let error):
-                show("Export failed: \(error.localizedDescription)")
+                fail("Export failed", error.localizedDescription)
             }
         }
         .fileImporter(
             isPresented: $showingImportPicker,
             allowedContentTypes: [.json],
             allowsMultipleSelection: false
-        ) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                checkImport(from: url)
+        ) {
+            switch $0 {
+            case .success(let urls):
+                if let url = urls.first {
+                    checkImport(from: url)
+                }
+            case .failure(let error):
+                fail("Import failed", error.localizedDescription)
             }
         }
         .confirmationDialog(
@@ -355,8 +369,8 @@ struct GeneralTab: View {
             )
         ) {
             Button("Replace Settings", role: .destructive) {
-                if let values = pendingImport?.values {
-                    replaceSettings(with: values)
+                if let pendingImport {
+                    replaceSettings(with: pendingImport)
                 }
                 pendingImport = nil
             }
