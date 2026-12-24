@@ -82,14 +82,19 @@ When a rule has its private window setting on, a filled hand next to the host sa
 
 A rule sends links that match a pattern to the browsers you choose. Rules are tried from top to bottom, and the first match wins.
 
+**Check a link** at the top of the Rules tab says which rule takes a link and where the link opens. **Last Link** fills in the last link that Browserino got.
+
 Each rule row shows:
 
-- a **drag handle** to reorder the rule. Right-click the handle for Move Up, Move Down, Move to Top, Move to Bottom, Edit Rule, Clear Browsers and Delete Rule.
+- a **drag handle** to reorder the rule. Right-click the row for Edit Rule, Duplicate Rule, Clear Browsers, Delete Rule, Move Up, Move Down, Move to Top and Move to Bottom.
 - an **edit button** (or click the pattern) to change the pattern and port.
+- a **copy button** that duplicates the rule. Change the pattern or the port in the sheet, and the copy is added below the rule when you save.
 - the rule's **browsers** as icons, with each browser's number from the Browsers tab underneath. Hover over them to see their names.
 - a **private window** toggle (the hand).
 - a **Clear Browsers** button, which clears the chosen browsers so that the rule shows the full picker.
 - a **chevron** that opens the rule's list of browsers. Check the ones the rule should use.
+
+With **Keyboard navigation** on in macOS, Tab stops at the handle. There Space opens the menu, and Option-Up and Option-Down move the rule. Command-Z takes back a change, e.g. a deleted rule. The Browsers tab works the same way.
 
 What a matching link does depends on the rule's browsers:
 
@@ -114,8 +119,9 @@ A rule's **Regex Pattern** is a regular expression, matched anywhere in the full
 | `^https://([a-z0-9-]+\.)*tailscale\.com/` | tailscale.com and all its subdomains |
 | `zoom\.us/j/` | Zoom meeting links |
 | `^https?://localhost(:\d+)?/` | localhost on any port |
+| `^https?://localhost` with ports 3000 to 3010 | local development servers on these ports |
 
-The rule sheet has a **Test Links** box: paste links, one per line, and each shows a check if the rule would take it. A rule can also require a **port**. Links without a port count as 80 for http and 443 for https.
+The rule sheet has a **Test Links** box: paste links, one per line, and each shows a check if the rule would take it. A rule can also require a **port** or a range of ports. Leave the port empty for any port. For a range, tick **to** and enter the last port, e.g. 3000 to 3010, both included. Links without a port count as 80 for http and 443 for https.
 
 A rule listed after one that matches every link is marked **Never used**.
 
