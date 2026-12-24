@@ -33,6 +33,16 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO
 
+      # The tag can point to a commit from before the version was changed.
+      - name: Check the version
+        run: |
+          APP_PATH="$RUNNER_TEMP/Build/Browserino.app"
+          VERSION="v$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")"
+          if [ "$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but the app has the version $VERSION. Change MARKETING_VERSION in the project and tag that commit."
+            exit 1
+          fi
+
       # Ad-hoc signed only: macOS asks the user to confirm the first launch,
       # which the README explains.
       - name: Sign and zip the app
