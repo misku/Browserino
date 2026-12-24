@@ -104,6 +104,7 @@ struct GeneralTab: View {
     @State private var pendingImport: PendingImport?
     @State private var problem: FileProblem?
     @State private var confirmReset = false
+    @Environment(\.undoManager) private var undoManager
     /// What the last export, import or reset did.
     @State private var result: (row: ResultRow, text: String)?
     @AppStorage("copy_closeAfterCopy") private var closeAfterCopy: Bool = false
@@ -208,6 +209,9 @@ struct GeneralTab: View {
     /// Replaces, not merges: a setting that the backup doesn't have goes back
     /// to its default, so nothing from before keeps routing links.
     private func replaceSettings(with file: PendingImport) {
+        // Undo would bring back rules from before.
+        undoManager?.removeAllActions()
+
         let defaults = UserDefaults.standard
         for key in SettingsBackup.settings.map(\.key) {
             if let value = file.values[key] {
@@ -221,6 +225,8 @@ struct GeneralTab: View {
     }
 
     func resetSettings() {
+        undoManager?.removeAllActions()
+
         let defaults = UserDefaults.standard
         let dictionary = defaults.dictionaryRepresentation()
         dictionary.keys.forEach { key in
