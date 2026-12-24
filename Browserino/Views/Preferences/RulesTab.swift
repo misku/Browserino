@@ -691,7 +691,10 @@ struct RulesTab: View {
         neverUsed: String?,
         lookup: BrowserLookup
     ) -> some View {
-        RuleRow(
+        // In the order of the picker.
+        let targets = rule.targets.ordered(like: lookup.browsers)
+
+        return RuleRow(
             handle: handle.addingMenu([
                 .action("Edit Rule…") { editing = rule },
                 .action("Duplicate Rule…") { duplicating = rule },
@@ -705,26 +708,26 @@ struct RulesTab: View {
             isPattern: true,
             port: rule.port,
             portEnd: rule.portEnd,
-            targets: rule.targets,
+            targets: targets,
             iconCap: iconCap,
             number: lookup.number(of:),
             name: lookup.name(of:),
-            bubble: lookup.bubble(for: rule.targets, pickerText: "Shows the picker with all browsers."),
+            bubble: lookup.bubble(for: targets, pickerText: "Shows the picker with all browsers."),
             isIncognito: rule.isIncognito,
-            privateHelp: lookup.privateHelp(for: rule.targets, isOn: rule.isIncognito, subject: "Matching links"),
+            privateHelp: lookup.privateHelp(for: targets, isOn: rule.isIncognito, subject: "Matching links"),
             toggleIncognito: { update(rule.id) { $0.isIncognito.toggle() } },
             isExpanded: expanded == .rule(rule.id),
             toggleExpanded: { toggle(.rule(rule.id)) },
             reset: { pendingReset = .rule(rule.id) },
             warning: neverUsed
-                ?? lookup.missingWarning(for: rule.targets, subject: "matching links")
-                ?? (rule.isIncognito ? lookup.privateWarning(for: rule.targets) : nil),
+                ?? lookup.missingWarning(for: targets, subject: "matching links")
+                ?? (rule.isIncognito ? lookup.privateWarning(for: targets) : nil),
             chooser: BrowserChooser(
                 heading: "Open matching links in",
                 browsers: lookup.browsers,
                 hidden: lookup.hidden,
                 names: lookup.names,
-                targets: rule.targets,
+                targets: targets,
                 setTargets: { setTargets($0, for: .rule(rule.id)) },
                 chooseOtherApp: {
                     otherAppDestination = .rule(rule.id)
@@ -737,32 +740,34 @@ struct RulesTab: View {
     }
 
     private func allOtherLinksRow(lookup: BrowserLookup, isUnreachable: Bool) -> some View {
-        RuleRow(
+        let targets = catchallTargets.ordered(like: lookup.browsers)
+
+        return RuleRow(
             handle: nil,
             onEdit: nil,
             title: "All Other Links",
             isPattern: false,
             port: nil,
-            targets: catchallTargets,
+            targets: targets,
             iconCap: iconCap,
             number: lookup.number(of:),
             name: lookup.name(of:),
-            bubble: lookup.bubble(for: catchallTargets, pickerText: "Shows the picker with all browsers."),
+            bubble: lookup.bubble(for: targets, pickerText: "Shows the picker with all browsers."),
             isIncognito: catchallIncognito,
-            privateHelp: lookup.privateHelp(for: catchallTargets, isOn: catchallIncognito, subject: "Other links"),
+            privateHelp: lookup.privateHelp(for: targets, isOn: catchallIncognito, subject: "Other links"),
             toggleIncognito: { catchallIncognito.toggle() },
             isExpanded: expanded == .allOtherLinks,
             toggleExpanded: { toggle(.allOtherLinks) },
             reset: { pendingReset = .allOtherLinks },
             warning: (isUnreachable ? "Never used: a rule above matches every link." : nil)
-                ?? lookup.missingWarning(for: catchallTargets, subject: "other links")
-                ?? (catchallIncognito ? lookup.privateWarning(for: catchallTargets) : nil),
+                ?? lookup.missingWarning(for: targets, subject: "other links")
+                ?? (catchallIncognito ? lookup.privateWarning(for: targets) : nil),
             chooser: BrowserChooser(
                 heading: "Open other links in",
                 browsers: lookup.browsers,
                 hidden: lookup.hidden,
                 names: lookup.names,
-                targets: catchallTargets,
+                targets: targets,
                 setTargets: { setTargets($0, for: .allOtherLinks) },
                 chooseOtherApp: {
                     otherAppDestination = .allOtherLinks
