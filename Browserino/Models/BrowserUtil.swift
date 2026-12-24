@@ -18,6 +18,35 @@ class BrowserUtil {
     @StoredDefault("browserNames") private static var names: [String: String] = [:]
     @StoredDefault("hiddenBrowsers") private static var hiddenBrowsers: [BrowserTarget] = []
 
+    /// The browsers that macOS knows, without Browserino.
+    private static func knownBrowsers() -> [URL] {
+        guard let url = URL(string: "https:") else {
+            return []
+        }
+
+        let browserino = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "xyz.alexstrnik.Browserino")
+
+        return NSWorkspace.shared.urlsForApplications(toOpen: url).filter { $0 != browserino }
+    }
+
+    private static var safari: URL? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari")
+    }
+
+    private static func isApp(_ app: URL, in directory: Directory) -> Bool {
+        app.path.hasPrefix(directory.directoryPath)
+    }
+
+    /// The number of browsers in the folder. Safari counts for Applications,
+    /// because Finder shows it there, although it is elsewhere.
+    static func browserCount(in directory: Directory) -> Int {
+        let safari = safari
+
+        return knownBrowsers().filter {
+            isApp($0, in: directory) || ($0 == safari && directory.directoryPath == "/Applications")
+        }.count
+    }
+
     static func loadBrowsers(
         oldBrowsers: [BrowserTarget]
     ) -> [BrowserTarget] {
@@ -26,23 +55,13 @@ class BrowserUtil {
             directories.append(defaultDirectory)
         }
         
-        let validDirectories = directories.map { $0.directoryPath }
+        let validDirectories = directories
 
-        guard let url = URL(string: "https:") else {
-            return []
+        var filteredUrlsForApplications = knownBrowsers().filter { app in
+            validDirectories.contains { isApp(app, in: $0) }
         }
 
-        let urlsForApplications = NSWorkspace.shared.urlsForApplications(toOpen: url)
-
-        var filteredUrlsForApplications = urlsForApplications.filter { urlsForApplication in
-            validDirectories.contains { urlsForApplication.path.hasPrefix($0) }
-        }
-        
-        if let browserino = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "xyz.alexstrnik.Browserino") {
-            filteredUrlsForApplications.removeAll { $0 == browserino }
-        }
-
-        if let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") {
+        if let safari {
             if !filteredUrlsForApplications.contains(safari) {
                 filteredUrlsForApplications.append(safari)
             }

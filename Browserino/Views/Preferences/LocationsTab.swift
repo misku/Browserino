@@ -37,7 +37,17 @@ struct SearchLocationsSheet: View {
         return image
     }
 
+    private static func label(forCount count: Int) -> String {
+        switch count {
+        case 0: "No browsers found"
+        case 1: "1 browser"
+        default: "\(count) browsers"
+        }
+    }
+
     var body: some View {
+        let counts = directories.map(BrowserUtil.browserCount(in:))
+
         VStack(alignment: .leading, spacing: 12) {
             Text("Search Locations")
                 .font(.headline)
@@ -63,6 +73,11 @@ struct SearchLocationsSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .help(directory.directoryPath)
 
+                        Text(Self.label(forCount: counts[index]))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+
                         IconButton(
                             systemImage: "minus",
                             help: directory.directoryPath == Self.applications
@@ -78,6 +93,12 @@ struct SearchLocationsSheet: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                 }
+            }
+
+            if counts.contains(0) {
+                Text("macOS lists a browser after it was opened once. Open it, then scan again.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
 
             HStack {
