@@ -44,30 +44,49 @@ enum SettingsBackup {
         case text
     }
 
+    struct Setting {
+        let key: String
+        /// What Settings calls it, because nobody has seen the key.
+        let name: String
+        let kind: Kind
+    }
+
     private static func readable<T: Decodable>(_ type: T.Type) -> @Sendable (String) -> Bool {
         { (try? JSONDecoder().decode(T.self, from: Data($0.utf8))) != nil }
     }
 
-    static var kinds: [String: Kind] {
+    static var settings: [Setting] {
         [
-            "rules": .json(readable([Rule].self)),
-            "browsers": .json(readable([BrowserTarget].self)),
-            "hiddenBrowsers": .json(readable([BrowserTarget].self)),
-            "catchallTargets": .json(readable([BrowserTarget].self)),
-            "apps": .json(readable([App].self)),
-            "directories": .json(readable([Directory].self)),
-            "shortcuts": .json(readable([String: String].self)),
-            "browserNames": .json(readable([String: String].self)),
-            "privateArgs": .json(readable([String: String].self)),
-            "catchallIncognito": .flag,
-            "apps_autoOpen": .flag,
-            "apps_atTop": .flag,
-            "showInMenuBar": .flag,
-            "copy_closeAfterCopy": .flag,
-            "copy_alternativeShortcut": .flag,
-            "ruleTestUrls": .text,
+            Setting(key: "rules", name: "Rules", kind: .json(readable([Rule].self))),
+            Setting(key: "browsers", name: "Browsers", kind: .json(readable([BrowserTarget].self))),
+            Setting(key: "hiddenBrowsers", name: "Hidden browsers", kind: .json(readable([BrowserTarget].self))),
+            Setting(key: "catchallTargets", name: "All Other Links", kind: .json(readable([BrowserTarget].self))),
+            Setting(key: "catchallIncognito", name: "Private window for All Other Links", kind: .flag),
+            Setting(key: "apps", name: "Apps", kind: .json(readable([App].self))),
+            Setting(key: "directories", name: "Search Locations", kind: .json(readable([Directory].self))),
+            Setting(key: "shortcuts", name: "Shortcut keys", kind: .json(readable([String: String].self))),
+            Setting(key: "browserNames", name: "Browser names", kind: .json(readable([String: String].self))),
+            Setting(key: "privateArgs", name: "Private flags", kind: .json(readable([String: String].self))),
+            Setting(key: "apps_autoOpen", name: "Open app links without asking", kind: .flag),
+            Setting(key: "apps_atTop", name: "Show apps above browsers", kind: .flag),
+            Setting(key: "showInMenuBar", name: "Show in menu bar", kind: .flag),
+            Setting(key: "copy_closeAfterCopy", name: "Close the picker after copying the link", kind: .flag),
+            Setting(key: "copy_alternativeShortcut", name: "Copy link shortcut", kind: .flag),
+            Setting(key: "ruleTestUrls", name: "Test Links", kind: .text),
         ]
     }
+}
+
+/// The settings of a file that passed every check.
+private struct PendingImport {
+    let fileName: String
+    let values: [String: Any]
+}
+
+/// What went wrong with a file, for the alert.
+private struct FileProblem {
+    let title: String
+    let message: String
 }
 
 struct GeneralTab: View {
@@ -76,7 +95,8 @@ struct GeneralTab: View {
     @State private var showingExportPicker = false
     @State private var showingImportPicker = false
     @State private var exportDocument = SettingsDocument()
-    @State private var pendingImport: URL?
+    @State private var pendingImport: PendingImport?
+    @State private var problem: FileProblem?
     @State private var confirmReset = false
     @State private var status: String?
     @AppStorage("copy_closeAfterCopy") private var closeAfterCopy: Bool = false
@@ -110,7 +130,7 @@ struct GeneralTab: View {
         let defaults = UserDefaults.standard
         var appSettings: [String: Any] = [:]
 
-        for key in SettingsBackup.kinds.keys {
+        for key in SettingsBackup.settings.map(\.key) {
             if let value = defaults.object(forKey: key) {
                 appSettings[key] = value
             }
@@ -120,10 +140,11 @@ struct GeneralTab: View {
         showingExportPicker = true
     }
 
-    /// Checks every setting in the file before writing any, so a bad file
-    /// changes nothing. UserDefaults aborts the app on a value it can't store,
-    /// such as null, so nothing unchecked reaches it.
-    func importSettings(from url: URL) {
+    /// Checks every setting in the file, and asks whether to replace the
+    /// settings only when all of them can be used. UserDefaults aborts the app
+    /// on a value that it can't store, e.g. null, so only checked values reach
+    /// it.
+    private func checkImport(from url: URL) {
         let accessed = url.startAccessingSecurityScopedResource()
         defer {
             if accessed {
@@ -131,56 +152,54 @@ struct GeneralTab: View {
             }
         }
 
-        guard let data = try? Data(contentsOf: url),
-              let settings = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            show("That file isn't a Browserino settings file.")
-            return
-        }
-
+        let contents = (try? Data(contentsOf: url))
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         var values: [String: Any] = [:]
 
-        for (key, kind) in SettingsBackup.kinds {
-            guard let value = settings[key] else {
+        for setting in SettingsBackup.settings {
+            guard let value = contents[setting.key] else {
                 continue
             }
 
-            switch kind {
-            case .json(let isReadable):
-                guard let text = value as? String, isReadable(text) else {
-                    show("Nothing was imported: \(key) holds a value Browserino can't read.")
-                    return
-                }
-
-                // Rules from an older backup get their ids now, or edits
-                // to them would find no rule to change.
-                values[key] = key == "rules" ? Rule.addingMissingIDs(toStored: text) ?? text : text
-            case .flag:
-                guard let flag = value as? Bool else {
-                    show("Nothing was imported: \(key) should be on or off.")
-                    return
-                }
-
-                values[key] = flag
-            case .text:
-                guard let text = value as? String else {
-                    show("Nothing was imported: \(key) should be text.")
-                    return
-                }
-
-                values[key] = text
+            let readable: Any? = switch setting.kind {
+            case .json(let isReadable): (value as? String).flatMap { isReadable($0) ? $0 : nil }
+            case .flag: value as? Bool
+            case .text: value as? String
             }
+
+            guard let readable else {
+                problem = FileProblem(
+                    title: "\(url.lastPathComponent) can't be imported",
+                    message: "The setting \"\(setting.name)\" has a value that Browserino can't read. Nothing was changed."
+                )
+                return
+            }
+
+            values[setting.key] = readable
         }
 
         guard !values.isEmpty else {
-            show("That file holds no Browserino settings.")
+            problem = FileProblem(
+                title: "\(url.lastPathComponent) can't be imported",
+                message: "It isn't a Browserino settings file. Nothing was changed. Choose a file made with Export…."
+            )
             return
         }
 
-        // Replace, not merge: a setting the backup doesn't have goes back to
-        // its default, so nothing from before keeps routing links.
+        // Rules from an older backup get their ids now, or edits to them would
+        // find no rule to change.
+        if let rules = values["rules"] as? String, let migrated = Rule.addingMissingIDs(toStored: rules) {
+            values["rules"] = migrated
+        }
+
+        pendingImport = PendingImport(fileName: url.lastPathComponent, values: values)
+    }
+
+    /// Replaces, not merges: a setting that the backup doesn't have goes back
+    /// to its default, so nothing from before keeps routing links.
+    private func replaceSettings(with values: [String: Any]) {
         let defaults = UserDefaults.standard
-        for key in SettingsBackup.kinds.keys {
+        for key in SettingsBackup.settings.map(\.key) {
             if let value = values[key] {
                 defaults.set(value, forKey: key)
             } else {
@@ -324,25 +343,36 @@ struct GeneralTab: View {
             allowedContentTypes: [.json],
             allowsMultipleSelection: false
         ) { result in
-            if case .success(let urls) = result {
-                pendingImport = urls.first
+            if case .success(let urls) = result, let url = urls.first {
+                checkImport(from: url)
             }
         }
         .confirmationDialog(
-            "Replace your settings with \(pendingImport?.lastPathComponent ?? "this file")?",
+            "Replace your settings with \(pendingImport?.fileName ?? "this file")?",
             isPresented: Binding(
                 get: { pendingImport != nil },
                 set: { if !$0 { pendingImport = nil } }
             )
         ) {
             Button("Replace Settings", role: .destructive) {
-                if let url = pendingImport {
-                    importSettings(from: url)
+                if let values = pendingImport?.values {
+                    replaceSettings(with: values)
                 }
                 pendingImport = nil
             }
         } message: {
             Text("Rules, apps, browser order, names, shortcuts and private flags are replaced by the file's. Settings the file doesn't have go back to their defaults.")
+        }
+        .alert(
+            problem?.title ?? "",
+            isPresented: Binding(
+                get: { problem != nil },
+                set: { if !$0 { problem = nil } }
+            )
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(problem?.message ?? "")
         }
         .alert("Reset all Browserino settings?", isPresented: $confirmReset) {
             Button("Cancel", role: .cancel) {}
