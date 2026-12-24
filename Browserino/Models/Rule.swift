@@ -183,7 +183,7 @@ struct Rule: Hashable, Codable, Identifiable {
 
     /// Unrelated links: different schemes, hosts, ports, paths, queries and
     /// case. A pattern for any port that takes all of them, such as ".*",
-    /// catches every web link, so nothing below it is ever reached.
+    /// catches every link, so nothing below it is ever reached.
     private static let unrelatedLinks = [
         "https://browserino.invalid/",
         "http://example.org/x?y=1",
@@ -192,6 +192,8 @@ struct Rule: Hashable, Codable, Identifiable {
         "https://Login.Example.COM/login?next=%2F",
         "http://a.b.c.d.example.net/account/settings/",
         "https://example.com",
+        // Finder opens HTML files with the default browser.
+        "file:///Users/me/page.html",
     ].compactMap(URL.init(string:))
 
     @MainActor var matchesEveryLink: Bool {
