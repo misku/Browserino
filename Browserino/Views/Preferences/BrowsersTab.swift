@@ -82,21 +82,24 @@ private struct BrowserRow: View {
                 } else {
                     let knownFlag = BrowserUtil.defaultPrivateArgument(forAppAt: browser.app)
                     let isSafari = bundle.bundleIdentifier?.lowercased().hasPrefix("com.apple.safari") == true
+                    let help = if isSafari {
+                        "Safari can't be asked to open a private window."
+                    } else if knownFlag == nil {
+                        "Browserino doesn't know a private flag for \(bundle.appDisplayName). Until you enter one, private links open in a normal window."
+                    } else {
+                        "Passed to the browser to open a private window. Leave empty to use the known flag."
+                    }
 
                     TextField(
                         "Private flag",
                         text: $privateArg,
-                        prompt: Text(isSafari ? "Not supported" : knownFlag ?? "Private flag")
+                        prompt: Text(isSafari ? "Not supported" : knownFlag ?? "None known")
                     )
                     .textFieldStyle(.roundedBorder)
                     .font(.body.monospaced())
                     .frame(width: BrowserColumns.flag)
                     .disabled(isSafari)
-                    .help(
-                        isSafari
-                            ? "Safari can't be asked to open a private window."
-                            : "Passed to the browser to open a private window. Leave empty to use the known flag."
-                    )
+                    .help(help)
                 }
 
                 if let browserId = bundle.bundleIdentifier {
