@@ -165,7 +165,7 @@ struct AppsTab: View {
             }
             .scrollEdgeEffectDisabledCompat()
 
-            ListBottomBar(hint: "A matching app joins the picker, or opens directly if set in General.") {
+            ListBottomBar(hint: "A matching app joins the picker, or opens directly if set in General. Rules with browsers go first and leave apps out.") {
                 IconButton(systemImage: "plus", help: "Add an app for a host") {
                     addPresented = true
                 }

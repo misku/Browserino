@@ -237,7 +237,7 @@ struct GeneralTab: View {
 
                 Toggle(isOn: $autoOpenApps) {
                     Text("Open app links without asking")
-                    Text("When an app in the Apps tab matches the link's host, it opens directly.")
+                    Text("When an app in the Apps tab matches the link's host, it opens directly. Rules with browsers go first.")
                 }
 
                 Toggle("Close the picker after copying the link", isOn: $closeAfterCopy)
