@@ -245,7 +245,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     
     func application(_ application: NSApplication, open urls: [URL]) {
         var processedUrls = urls
-        
+
+        // General's Reset empties the browser list until the next scan, and a
+        // picker needs the list for its rows.
+        if browsers.isEmpty {
+            browsers = BrowserUtil.loadBrowsers(oldBrowsers: [])
+        }
+
         if urls.count == 1 {
             let url = urls.first!
             
@@ -262,120 +268,43 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
             
-            let link = processedUrls.first!
-
-            if let rule = rules.first(where: { $0.matches(link) }) {
-                if rule.showsPicker {
-                    // As if no rule existed, except that All Other Links
-                    // doesn't get the link.
-                    if !openAppDirectly(processedUrls) {
-                        showPicker(urls: processedUrls, isIncognito: rule.isIncognito)
-                    }
-                } else {
-                    route(processedUrls, to: rule.targets, isIncognito: rule.isIncognito)
-                }
-                return
-            }
-
-            if openAppDirectly(processedUrls) {
-                return
-            }
-
-            // All Other Links. With browsers chosen and an App matching the
-            // link, the App would otherwise be unreachable, so the picker shows
-            // both.
-            let catchall = installedInOrder(catchallTargets)
-
-            if catchall.isEmpty {
-                showPicker(urls: processedUrls, isIncognito: catchallIncognito)
-            } else if apps.contains(where: { matchesLink($0, processedUrls) }) {
-                showPicker(
-                    urls: processedUrls,
-                    targets: catchall,
-                    includeApps: true,
-                    isIncognito: catchallIncognito
-                )
-            } else {
-                route(processedUrls, to: catchall, isIncognito: catchallIncognito)
+            switch router.route(for: processedUrls.first!).destination {
+            case .browser(let target, let isIncognito):
+                BrowserUtil.openURL(processedUrls, target: target, isIncognito: isIncognito)
+            case .app(let app):
+                BrowserUtil.openURL(app.urlsToOpen(processedUrls), target: app.target, isIncognito: false)
+            case .picker(let offer):
+                showPicker(urls: processedUrls, offer: offer)
             }
             return
         }
 
-        showPicker(urls: processedUrls)
-    }
-
-    /// An App the picker would list for this link, installed and not also a
-    /// browser row.
-    private func matchesLink(_ app: App, _ urls: [URL]) -> Bool {
-        urls.contains { $0.matchesHost(app.host) }
-            && !browsers.contains(app.target)
-            && Bundle(url: app.app) != nil
-    }
-
-    /// The Apps auto-open step: an App bound to a host opens without the
-    /// picker when General allows it. An App with an empty host matches every
-    /// link and stays a picker entry.
-    private func openAppDirectly(_ urls: [URL]) -> Bool {
-        guard autoOpenApps,
-              let app = apps.first(where: { !$0.host.isEmpty && matchesLink($0, urls) })
-        else {
-            return false
-        }
-
-        BrowserUtil.openURL(
-            app.urlsToOpen(urls),
-            target: app.target,
-            isIncognito: false
+        showPicker(
+            urls: processedUrls,
+            offer: PickerOffer(apps: processedUrls.flatMap(router.matchingApps(for:)))
         )
-        return true
     }
 
-    /// Installed targets, once each, in the Browsers tab order the picker uses.
-    private func installedInOrder(_ targets: [BrowserTarget]) -> [BrowserTarget] {
-        targets
-            .withoutDuplicates
-            .filter { Bundle(url: $0.app) != nil }
-            .ordered(like: browsers)
+    private var router: LinkRouter {
+        LinkRouter(
+            rules: rules,
+            browsers: browsers,
+            apps: apps,
+            autoOpenApps: autoOpenApps,
+            catchallTargets: catchallTargets,
+            catchallIncognito: catchallIncognito
+        )
     }
 
-    /// One installed browser opens the link directly and several show the
-    /// picker with only those. With none installed the link would otherwise
-    /// go nowhere, so the full picker shows instead.
-    private func route(_ urls: [URL], to targets: [BrowserTarget], isIncognito: Bool) {
-        let installed = installedInOrder(targets)
-
-        switch installed.count {
-        case 0:
-            showPicker(urls: urls, isIncognito: isIncognito)
-        case 1:
-            BrowserUtil.openURL(urls, target: installed[0], isIncognito: isIncognito)
-        default:
-            showPicker(urls: urls, targets: installed, isIncognito: isIncognito)
-        }
-    }
-
-    /// `targets` limits the picker to those browsers, in that order, and drops
-    /// the Apps unless `includeApps` keeps them.
-    private func showPicker(
-        urls: [URL],
-        targets: [BrowserTarget]? = nil,
-        includeApps: Bool = false,
-        isIncognito: Bool = false
-    ) {
-        // A picker with no rows can only be dismissed. General's Reset empties
-        // the browser list until the next scan, so scan first, and send the
-        // user to Settings if there is still nothing to offer.
-        if targets == nil {
-            if browsers.isEmpty {
-                browsers = BrowserUtil.loadBrowsers(oldBrowsers: [])
-            }
-
+    private func showPicker(urls: [URL], offer: PickerOffer) {
+        // A picker with no rows can only be dismissed, so with nothing to
+        // offer the user goes to Settings.
+        if offer.targets == nil && offer.apps.isEmpty {
             let hasBrowser = browsers.contains {
                 !hiddenBrowsers.contains($0) && Bundle(url: $0.app) != nil
             }
-            let hasApp = apps.contains { matchesLink($0, urls) }
 
-            guard hasBrowser || hasApp else {
+            guard hasBrowser else {
                 openPreferences()
                 return
             }
@@ -409,12 +338,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         selectorWindow!.deactivateDelay()
         
         selectorWindow!.contentView = NSHostingView(
-            rootView: PromptView(
-                urls: urls,
-                targets: targets,
-                includeApps: includeApps,
-                isIncognito: isIncognito
-            )
+            rootView: PromptView(urls: urls, offer: offer)
         )
         
         selectorWindow!.makeKeyAndOrderFront(nil)

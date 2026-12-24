@@ -11,7 +11,6 @@ import SwiftUI
 struct PromptView: View {
     @AppStorage("browsers") private var browsers: [BrowserTarget] = []
     @AppStorage("hiddenBrowsers") private var hiddenBrowsers: [BrowserTarget] = []
-    @AppStorage("apps") private var apps: [App] = []
     @AppStorage("browserNames") private var names: [String: String] = [:]
     @AppStorage("shortcuts") private var shortcuts: [String: String] = [:]
 
@@ -20,44 +19,14 @@ struct PromptView: View {
     @AppStorage("apps_atTop") private var appsAtTop: Bool = true
 
     let urls: [URL]
-    /// Set when a rule or All Other Links names several browsers: the picker
-    /// then lists exactly these, in this order.
-    var targets: [BrowserTarget]? = nil
-    /// Keeps matching Apps in a picker limited to `targets`. All Other Links
-    /// uses it so an App for the link stays reachable.
-    var includeApps: Bool = false
-    /// The rule's private window setting, used by Return and by a click.
-    /// Shift does the opposite.
-    var isIncognito: Bool = false
+    let offer: PickerOffer
 
     @State private var opacityAnimation = 0.0
     @State private var selected = 0
     @FocusState private var focused: Bool
 
-    // Return, the arrows and the shortcuts all index appsForUrls and
-    // visibleBrowsers, so narrowing both here keeps them in step with the rows.
-    var appsForUrls: [App] {
-        if targets != nil && !includeApps {
-            return []
-        }
-
-        return urls.flatMap { url in
-            return apps.filter { app in
-                url.matchesHost(app.host)
-            }
-        }
-        .filter {
-            !browsers.contains($0.target)
-        }
-        // A row whose bundle no longer resolves renders as nothing, so excluding it
-        // here keeps the keyboard selection indices in step with what is on screen.
-        .filter {
-            Bundle(url: $0.app) != nil
-        }
-    }
-
     var visibleBrowsers: [BrowserTarget] {
-        if let targets {
+        if let targets = offer.targets {
             return targets
         }
 
@@ -83,7 +52,7 @@ struct PromptView: View {
     /// Return and Shift-Return act on the highlighted row. An empty list has no
     /// such row, so they do nothing rather than index past the end.
     private func openSelected(isIncognito: Bool) {
-        let apps = appsForUrls
+        let apps = offer.apps
         let browsers = visibleBrowsers
         let appIndex = selected - (appsAtTop ? 0 : browsers.count)
         let browserIndex = selected - (appsAtTop ? apps.count : 0)
@@ -98,7 +67,7 @@ struct PromptView: View {
     var body: some View {
         // Every row and key handler indexes these two lists; computing them once
         // per redraw keeps a long list responsive while arrowing through it.
-        let appList = appsForUrls
+        let appList = offer.apps
         let browserList = visibleBrowsers
         let nameMap = names
 
@@ -136,7 +105,7 @@ struct PromptView: View {
                                 BrowserUtil.openURL(
                                     urls,
                                     target: browser,
-                                    isIncognito: isIncognito != withShift
+                                    isIncognito: offer.isIncognito != withShift
                                 )
                             }
                             .id(index + (appsAtTop ? appList.count : 0))
@@ -203,7 +172,7 @@ struct PromptView: View {
                         BrowserUtil.openURL(
                             urls,
                             target: browser,
-                            isIncognito: isIncognito != press.modifiers.contains(.shift)
+                            isIncognito: offer.isIncognito != press.modifiers.contains(.shift)
                         )
                         return .handled
                     }
@@ -212,13 +181,13 @@ struct PromptView: View {
                 }
                 .background {
                     Button(action: {
-                        openSelected(isIncognito: isIncognito)
+                        openSelected(isIncognito: offer.isIncognito)
                     }) {}
                     .opacity(0)
                     .keyboardShortcut(.defaultAction)
 
                     Button(action: {
-                        openSelected(isIncognito: !isIncognito)
+                        openSelected(isIncognito: !offer.isIncognito)
                     }) {}
                     .opacity(0)
                     .keyboardShortcut(.return, modifiers: [.shift])
@@ -241,7 +210,7 @@ struct PromptView: View {
             Divider()
 
             HStack(spacing: 6) {
-                if isIncognito {
+                if offer.isIncognito {
                     Image(systemName: "hand.raised.fill")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.accentColor)
@@ -287,5 +256,5 @@ struct PromptView: View {
 }
 
 #Preview {
-    PromptView(urls: [])
+    PromptView(urls: [], offer: PickerOffer())
 }
