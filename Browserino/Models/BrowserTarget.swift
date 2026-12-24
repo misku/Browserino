@@ -66,9 +66,15 @@ struct BrowserTarget: Codable, Hashable {
     }
 
     /// `Bundle(url:)` keeps answering for an app that was removed while Browserino
-    /// is running, so the disk has to be asked too.
+    /// is running, so the disk has to be asked too. Browserino doesn't count,
+    /// because it would send a link to itself again and again.
     var isInstalled: Bool {
-        FileManager.default.fileExists(atPath: app.path) && Bundle(url: app) != nil
+        FileManager.default.fileExists(atPath: app.path) && Bundle(url: app) != nil && !isBrowserino
+    }
+
+    /// Whether this is Browserino or a copy of it.
+    var isBrowserino: Bool {
+        Bundle(url: app)?.bundleIdentifier == Bundle.main.bundleIdentifier ?? "xyz.alexstrnik.Browserino"
     }
 
     /// Shortcuts and names are stored per target. Plain targets keep using the

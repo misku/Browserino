@@ -985,8 +985,9 @@ struct RulesTab: View {
                 current = catchallTargets
             }
 
+            // Browserino would send the link to itself again and again.
             let target = BrowserTarget(app: url)
-            if !current.contains(target) {
+            if !current.contains(target), !target.isBrowserino {
                 setTargets((current + [target]).ordered(like: browsers), for: key)
             }
         }

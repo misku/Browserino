@@ -19,15 +19,13 @@ class BrowserUtil {
     @StoredDefault("hiddenBrowsers") private static var hiddenBrowsers: [BrowserTarget] = []
     @StoredDefault("browsers") private static var browsers: [BrowserTarget] = []
 
-    /// The browsers that macOS knows, without Browserino.
+    /// The browsers that macOS knows, without Browserino and its copies.
     private static func knownBrowsers() -> [URL] {
         guard let url = URL(string: "https:") else {
             return []
         }
 
-        let browserino = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "xyz.alexstrnik.Browserino")
-
-        return NSWorkspace.shared.urlsForApplications(toOpen: url).filter { $0 != browserino }
+        return NSWorkspace.shared.urlsForApplications(toOpen: url).filter { !BrowserTarget(app: $0).isBrowserino }
     }
 
     private static var safari: URL? {

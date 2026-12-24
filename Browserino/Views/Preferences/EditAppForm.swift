@@ -218,7 +218,8 @@ struct AppForm: View {
             isPresented: $appChooserPresented,
             allowedContentTypes: [.application]
         ) {
-            if case .success(let url) = $0 {
+            // Browserino would send the link to itself again and again.
+            if case .success(let url) = $0, !BrowserTarget(app: url).isBrowserino {
                 target = BrowserTarget(app: url)
             }
         }
