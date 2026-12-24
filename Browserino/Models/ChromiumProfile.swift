@@ -391,7 +391,7 @@ enum FirefoxContainerService {
     /// The profile a plain launch opens: the install's default when
     /// profiles.ini names one, else the profile marked Default=1, else the
     /// first. Each install of Firefox records its own default.
-    private static func defaultProfile(in root: URL) -> URL? {
+    private static func defaultProfile(in root: URL, forAppAt app: URL) -> URL? {
         guard let text = try? String(contentsOf: root.appending(path: "profiles.ini"), encoding: .utf8) else {
             return nil
         }
@@ -415,9 +415,20 @@ enum FirefoxContainerService {
             path.hasPrefix("/") ? URL(fileURLWithPath: path) : root.appending(path: path)
         }
 
-        if let install = sections.first(where: { $0.name.hasPrefix("Install") }),
-           let path = install.values["Default"] {
-            return url(for: path)
+        // An install section doesn't say which Firefox it belongs to, but
+        // `LastAppDir` in the profile does.
+        func wasUsedByApp(_ profile: URL) -> Bool {
+            let file = try? String(contentsOf: profile.appending(path: "compatibility.ini"), encoding: .utf8)
+
+            return file?.contains("LastAppDir=\(app.path)/") == true
+        }
+
+        let defaults = sections
+            .filter { $0.name.hasPrefix("Install") }
+            .compactMap { $0.values["Default"].map(url) }
+
+        if let profile = defaults.first(where: wasUsedByApp) ?? defaults.first {
+            return profile
         }
 
         let profiles = sections.filter { $0.name.hasPrefix("Profile") }
@@ -463,7 +474,7 @@ enum FirefoxContainerService {
         let containers = dataDirectory(forAppAt: app).flatMap { root in
             ChromiumProfileService.withAccess(to: root) { () -> [FirefoxContainer]? in
                 // The folder is missing while the disk with it isn't connected.
-                guard let profile = defaultProfile(in: root),
+                guard let profile = defaultProfile(in: root, forAppAt: app),
                       FileManager.default.fileExists(atPath: profile.path)
                 else {
                     return nil
@@ -512,7 +523,7 @@ enum FirefoxContainerService {
         }
 
         return ChromiumProfileService.withAccess(to: root) { () -> Bool? in
-            guard let profile = defaultProfile(in: root),
+            guard let profile = defaultProfile(in: root, forAppAt: app),
                   let text = try? String(contentsOf: profile.appending(path: "extensions.json"), encoding: .utf8)
             else {
                 return nil
