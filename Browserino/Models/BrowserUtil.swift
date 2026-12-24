@@ -81,6 +81,7 @@ class BrowserUtil {
     /// When a browser's plain row is replaced by its profile rows, the plain row's
     /// shortcut moves to the first profile and a hidden browser stays hidden.
     /// Otherwise the upgrade silently drops the user's keys and unhides browsers.
+    /// When only one profile is left, the plain row gets the settings back.
     private static func carryOverSettings(
         from oldBrowsers: [BrowserTarget],
         to merged: [BrowserTarget]
@@ -88,23 +89,11 @@ class BrowserUtil {
         for old in oldBrowsers where old.profile == nil && !merged.contains(old) {
             let replacements = merged.filter { $0.app == old.app && $0.profile != nil }
 
-            guard let first = replacements.first,
-                  let bundleIdentifier = Bundle(url: old.app)?.bundleIdentifier
-            else {
+            guard let first = replacements.first else {
                 continue
             }
 
-            let profileKey = first.shortcutKey(bundleIdentifier: bundleIdentifier)
-
-            if let key = shortcuts[bundleIdentifier], shortcuts[profileKey] == nil {
-                shortcuts[profileKey] = key
-                shortcuts[bundleIdentifier] = nil
-            }
-
-            if let name = names[bundleIdentifier], names[profileKey] == nil {
-                names[profileKey] = name
-                names[bundleIdentifier] = nil
-            }
+            moveShortcutAndName(from: old, to: first)
 
             if let index = hiddenBrowsers.firstIndex(of: old) {
                 hiddenBrowsers.remove(at: index)
@@ -112,6 +101,39 @@ class BrowserUtil {
                     contentsOf: replacements.filter { !hiddenBrowsers.contains($0) }
                 )
             }
+        }
+
+        for plain in merged where plain.profile == nil && plain.container == nil && !oldBrowsers.contains(plain) {
+            let rows = oldBrowsers.filter { $0.app == plain.app && $0.profile != nil }
+
+            guard let old = rows.first(where: { !$0.hasMissingProfile }) ?? rows.first else {
+                continue
+            }
+
+            moveShortcutAndName(from: old, to: plain)
+
+            if let index = hiddenBrowsers.firstIndex(of: old) {
+                hiddenBrowsers[index] = plain
+            }
+        }
+    }
+
+    private static func moveShortcutAndName(from old: BrowserTarget, to new: BrowserTarget) {
+        guard let bundleIdentifier = Bundle(url: old.app)?.bundleIdentifier else {
+            return
+        }
+
+        let oldKey = old.shortcutKey(bundleIdentifier: bundleIdentifier)
+        let newKey = new.shortcutKey(bundleIdentifier: bundleIdentifier)
+
+        if let shortcut = shortcuts[oldKey], shortcuts[newKey] == nil {
+            shortcuts[newKey] = shortcut
+            shortcuts[oldKey] = nil
+        }
+
+        if let name = names[oldKey], names[newKey] == nil {
+            names[newKey] = name
+            names[oldKey] = nil
         }
     }
 
