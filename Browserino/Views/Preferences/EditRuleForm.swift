@@ -27,6 +27,7 @@ struct RuleForm: View {
     @State private var portEndText: String = ""
     @State private var confirmDelete = false
     @State private var isLoaded = false
+    @FocusState private var isLastPortFocused: Bool
 
     private static func trimmed(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespaces)
@@ -95,6 +96,29 @@ struct RuleForm: View {
 
     private var canSave: Bool {
         !patternIsEmpty && Rule.compile(pattern) != nil && portIsValid
+    }
+
+    /// The checkbox of the port range. After a tick the cursor goes to the last
+    /// port with its text selected, so that typing replaces the copied port.
+    private var rangeCheckbox: Binding<Bool> {
+        Binding {
+            isRange
+        } set: { isOn in
+            isRange = isOn
+
+            guard isOn else {
+                return
+            }
+
+            if RuleForm.trimmed(portEndText).isEmpty {
+                portEndText = portText
+            }
+
+            // Later, because the field is still disabled here.
+            DispatchQueue.main.async {
+                isLastPortFocused = true
+            }
+        }
     }
 
     private enum TestResult: Equatable {
@@ -175,13 +199,12 @@ struct RuleForm: View {
                                 .multilineTextAlignment(.trailing)
                                 .frame(width: 80)
 
-                            Toggle("Port range", isOn: $isRange)
-                                .toggleStyle(.checkbox)
-                                .labelsHidden()
-
-                            Text("to")
-                                .foregroundStyle(isRange ? .primary : .tertiary)
-                                .accessibilityHidden(true)
+                            Toggle(isOn: rangeCheckbox) {
+                                Text("to")
+                                    .foregroundStyle(isRange ? .primary : .tertiary)
+                            }
+                            .toggleStyle(.checkbox)
+                            .accessibilityLabel("Port range")
 
                             TextField("Last port", text: $portEndText, prompt: Text("To"))
                                 .labelsHidden()
@@ -189,11 +212,7 @@ struct RuleForm: View {
                                 .multilineTextAlignment(.trailing)
                                 .frame(width: 80)
                                 .disabled(!isRange)
-                        }
-                    }
-                    .onChange(of: isRange) { _, isOn in
-                        if isOn && RuleForm.trimmed(portEndText).isEmpty {
-                            portEndText = portText
+                                .focused($isLastPortFocused)
                         }
                     }
 
