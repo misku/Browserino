@@ -48,7 +48,7 @@ jobs:
       - name: Sign and zip the app
         run: |
           APP_PATH="$RUNNER_TEMP/Build/Browserino.app"
-          codesign --force --sign - "$APP_PATH"
+          codesign --force --options runtime --sign - "$APP_PATH"
           codesign --verify --deep --strict "$APP_PATH"
           ditto -c -k --keepParent "$APP_PATH" "$RUNNER_TEMP/Browserino-$GITHUB_REF_NAME.zip"
 

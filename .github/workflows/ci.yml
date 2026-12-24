@@ -61,6 +61,6 @@ jobs:
       - name: Sign and verify app bundle
         run: |
           APP_PATH="$RUNNER_TEMP/Build/Browserino.app"
-          codesign --force --sign - "$APP_PATH"
+          codesign --force --options runtime --sign - "$APP_PATH"
           codesign --verify --deep --strict "$APP_PATH"
           lipo "$APP_PATH/Contents/MacOS/Browserino" -verify_arch arm64
