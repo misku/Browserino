@@ -539,6 +539,16 @@ private struct BrowserLookup {
         return "\(summary)\n\(warning)"
     }
 
+    /// Says that none of the chosen browsers is installed.
+    @MainActor
+    func missingWarning(for targets: [BrowserTarget], subject: String) -> String? {
+        guard !targets.isEmpty, targets.allSatisfy({ Bundle(url: $0.app) == nil }) else {
+            return nil
+        }
+
+        return "None of its browsers is installed, so \(subject) show the picker with all browsers."
+    }
+
     /// Names the browsers that open links in a normal window although the hand
     /// is on, `nil` when all of them can open a private window.
     @MainActor
@@ -638,6 +648,27 @@ struct RulesTab: View {
         return (answer, .allOtherLinks)
     }
 
+    /// Why some rules never get a link, by rule.
+    private func reasonsNeverUsed(in rules: [Rule], firstMatchingEveryLink: Int?) -> [UUID: String] {
+        var reasons: [UUID: String] = [:]
+        var seen: Set<String> = []
+
+        for (index, rule) in rules.enumerated() {
+            // A duplicate starts as a repeated rule until it is changed.
+            let isRepeated = !seen.insert(rule.matchKey).inserted
+
+            if rule.compiledRegex == nil {
+                reasons[rule.id] = "Never used: the pattern isn't a valid regular expression. Click the pencil to fix it."
+            } else if let firstMatchingEveryLink, index > firstMatchingEveryLink {
+                reasons[rule.id] = "Never used: a rule above matches every link. Use All Other Links instead."
+            } else if isRepeated {
+                reasons[rule.id] = "Never used: a rule above has the same pattern and port."
+            }
+        }
+
+        return reasons
+    }
+
     private func toggle(_ key: RowKey) {
         withAnimation(.snappy(duration: 0.25)) {
             expanded = expanded == key ? nil : key
@@ -655,8 +686,7 @@ struct RulesTab: View {
         index: Int,
         count: Int,
         handle: ReorderHandle,
-        isUnreachable: Bool,
-        isShadowed: Bool,
+        neverUsed: String?,
         lookup: BrowserLookup
     ) -> some View {
         RuleRow(
@@ -684,10 +714,9 @@ struct RulesTab: View {
             isExpanded: expanded == .rule(rule.id),
             toggleExpanded: { toggle(.rule(rule.id)) },
             reset: { pendingReset = .rule(rule.id) },
-            warning: isUnreachable
-                ? "Never used: a rule above matches every link. Use All Other Links instead."
-                : isShadowed ? "Never used: a rule above has the same pattern and port."
-                : rule.isIncognito ? lookup.privateWarning(for: rule.targets) : nil,
+            warning: neverUsed
+                ?? lookup.missingWarning(for: rule.targets, subject: "matching links")
+                ?? (rule.isIncognito ? lookup.privateWarning(for: rule.targets) : nil),
             chooser: BrowserChooser(
                 heading: "Open matching links in",
                 browsers: lookup.browsers,
@@ -723,9 +752,9 @@ struct RulesTab: View {
             isExpanded: expanded == .allOtherLinks,
             toggleExpanded: { toggle(.allOtherLinks) },
             reset: { pendingReset = .allOtherLinks },
-            warning: isUnreachable
-                ? "Never used: a rule above matches every link."
-                : catchallIncognito ? lookup.privateWarning(for: catchallTargets) : nil,
+            warning: (isUnreachable ? "Never used: a rule above matches every link." : nil)
+                ?? lookup.missingWarning(for: catchallTargets, subject: "other links")
+                ?? (catchallIncognito ? lookup.privateWarning(for: catchallTargets) : nil),
             chooser: BrowserChooser(
                 heading: "Open other links in",
                 browsers: lookup.browsers,
@@ -781,10 +810,7 @@ struct RulesTab: View {
         let lookup = BrowserLookup(browsers: browsers, hidden: hiddenBrowsers, names: names)
         // Rules after the first one that takes every link never run.
         let firstMatchingEveryLink = allRules.firstIndex { $0.matchesEveryLink }
-        // A rule with the same pattern and port as one above it never runs
-        // either; a duplicate starts that way until it is changed.
-        var seen: Set<String> = []
-        let shadowed = Set(allRules.filter { !seen.insert($0.matchKey).inserted }.map(\.id))
+        let neverUsed = reasonsNeverUsed(in: allRules, firstMatchingEveryLink: firstMatchingEveryLink)
         let check = checkLink(in: allRules, lookup: lookup)
 
         VStack(alignment: .leading, spacing: 12) {
@@ -827,8 +853,7 @@ struct RulesTab: View {
                                             index: index,
                                             count: allRules.count,
                                             handle: handle,
-                                            isUnreachable: firstMatchingEveryLink.map { index > $0 } ?? false,
-                                            isShadowed: shadowed.contains(rule.id),
+                                            neverUsed: neverUsed[rule.id],
                                             lookup: lookup
                                         )
                                         .checkedOutline(check?.row == .rule(rule.id))
