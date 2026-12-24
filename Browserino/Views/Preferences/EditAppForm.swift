@@ -57,13 +57,14 @@ struct AppForm: View {
     }
 
     /// Links go to a listed browser through a rule. Chrome counts as listed
-    /// when the list has one of its profiles.
+    /// when the list has one of its profiles. Safari has several paths, because
+    /// the one in Applications is a link.
     private var isListedBrowser: Bool {
-        guard let target else {
+        guard let path = target?.app.resolvingSymlinksInPath().path else {
             return false
         }
 
-        return browsers.contains { BrowserTarget(app: $0.app) == BrowserTarget(app: target.app) }
+        return browsers.contains { $0.app.resolvingSymlinksInPath().path == path }
     }
 
     private var canSave: Bool {
