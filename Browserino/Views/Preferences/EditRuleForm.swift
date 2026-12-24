@@ -58,6 +58,12 @@ struct RuleForm: View {
         let start = RuleForm.trimmed(portText)
         let end = RuleForm.trimmed(portEndText)
 
+        if start.contains("-") || (isRange && end.contains("-")) {
+            return isRange
+                ? "Enter one port in each field."
+                : "For a range, tick \"to\" and enter the last port there."
+        }
+
         if (!start.isEmpty && parsedPort == nil) || (isRange && !end.isEmpty && RuleForm.parse(end) == nil) {
             return "A port is a number from 1 to 65535."
         }
