@@ -73,7 +73,12 @@ private struct AppRow: View {
         let bundle = Bundle(url: app.app)
 
         HStack(spacing: 10) {
-            IconButton(systemImage: "pencil", help: "Edit host, app and scheme", action: edit)
+            IconButton(
+                systemImage: "pencil",
+                help: "Edit host, app and scheme",
+                label: "Edit \(app.host.isEmpty ? "All links" : app.host)",
+                action: edit
+            )
 
             Button(action: edit) {
                 Text(app.host.isEmpty ? "All links" : app.host)
@@ -119,6 +124,7 @@ private struct AppRow: View {
             if let browserId = bundle?.bundleIdentifier {
                 ShortcutButton(
                     shortcutKey: app.target.shortcutKey(bundleIdentifier: browserId),
+                    name: name,
                     moved: $movedShortcut
                 )
             }

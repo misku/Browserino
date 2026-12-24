@@ -83,6 +83,7 @@ struct SearchLocationsSheet: View {
                             help: directory.directoryPath == Self.applications
                                 ? "Applications is always searched"
                                 : "Stop searching this folder",
+                            label: "Stop searching \(directory.directoryPath)",
                             action: {
                                 directories.removeAll { $0 == directory }
                                 onChange()

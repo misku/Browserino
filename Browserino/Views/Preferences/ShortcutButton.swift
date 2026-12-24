@@ -43,6 +43,8 @@ struct MovedShortcut: Equatable {
 
 struct ShortcutButton: View {
     let shortcutKey: String
+    /// The browser, for VoiceOver.
+    let name: String
     /// Set when the recorded key belonged to another browser.
     @Binding var moved: MovedShortcut?
 
@@ -133,7 +135,7 @@ struct ShortcutButton: View {
                     record(press)
                 }
                 .help("Type a letter or digit. Escape cancels, Delete removes the shortcut.")
-                .accessibilityLabel("Recording shortcut")
+                .accessibilityLabel("Recording shortcut for \(name)")
         } else {
             Button(action: {
                 isRecording = true
@@ -163,7 +165,7 @@ struct ShortcutButton: View {
                     .buttonStyle(.plain)
                     .padding(.trailing, 4)
                     .help("Remove this shortcut")
-                    .accessibilityLabel("Remove shortcut")
+                    .accessibilityLabel("Remove shortcut for \(name)")
                 }
             }
             .onHover { isHovered = $0 }
@@ -171,7 +173,7 @@ struct ShortcutButton: View {
                 recordedKey.map { "Press \($0) in the picker to open this browser. Click to change it." }
                     ?? "Record a key that opens this browser from the picker"
             )
-            .accessibilityLabel(recordedKey.map { "Shortcut \($0)" } ?? "Record shortcut")
+            .accessibilityLabel((recordedKey.map { "Shortcut \($0)" } ?? "Record shortcut") + " for \(name)")
         }
     }
 }

@@ -230,16 +230,25 @@ struct ReorderHandle: View {
     /// The handle got or lost the keyboard focus.
     let onFocus: (Bool) -> Void
     var menu: [HandleMenuItem] = []
+    /// The name for VoiceOver.
+    var label = "Reorder"
 
     var body: some View {
         Image(systemName: "line.3.horizontal")
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(isDragging ? .secondary : .tertiary)
             .frame(width: 16, height: 28)
+            .accessibilityHidden(true)
             .overlay {
                 HandleArea(handle: self)
             }
-            .accessibilityHidden(true)
+    }
+
+    /// The same handle with the name of its row, e.g. "Reorder Firefox".
+    func named(_ label: String) -> ReorderHandle {
+        var handle = self
+        handle.label = label
+        return handle
     }
 
     /// The same handle with row-specific commands ahead of the move commands.
@@ -300,10 +309,28 @@ private struct HandleArea: NSViewRepresentable {
             case .downArrow where hasOption:
                 handle.moveDown?()
             case nil where event.charactersIgnoringModifiers == " ":
-                NSMenu(handle.menu).popUp(positioning: nil, at: .zero, in: self)
+                showMenu()
             default:
                 super.keyDown(with: event)
             }
+        }
+
+        private func showMenu() {
+            NSMenu(handle.menu).popUp(positioning: nil, at: .zero, in: self)
+        }
+
+        // Tab stops at the handle, so VoiceOver has to know what it is.
+        override func isAccessibilityElement() -> Bool { true }
+
+        override func isAccessibilityEnabled() -> Bool { true }
+
+        override func accessibilityRole() -> NSAccessibility.Role? { .menuButton }
+
+        override func accessibilityLabel() -> String? { handle.label }
+
+        override func accessibilityPerformPress() -> Bool {
+            showMenu()
+            return true
         }
 
         override func becomeFirstResponder() -> Bool {

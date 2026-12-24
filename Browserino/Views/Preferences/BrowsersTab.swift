@@ -20,6 +20,8 @@ private enum BrowserColumns {
 
 private struct BrowserRow: View {
     let browser: BrowserTarget
+    /// The name that no other row has, for VoiceOver.
+    let title: String
     let number: Int
     let handle: ReorderHandle
     /// The row that edits this browser's private flag, when it is another one.
@@ -57,6 +59,7 @@ private struct BrowserRow: View {
 
                 TextField("Name", text: $name, prompt: Text(browser.defaultName))
                     .textFieldStyle(.plain)
+                    .accessibilityLabel("Name of row \(number)")
                     .foregroundStyle(isHidden ? .secondary : .primary)
                     .focused($nameFocused)
                     .padding(.horizontal, 6)
@@ -95,6 +98,7 @@ private struct BrowserRow: View {
                         text: $privateArg,
                         prompt: Text(isSafari ? "Not supported" : knownFlag ?? "None known")
                     )
+                    .accessibilityLabel("Private flag for \(bundle.appDisplayName)")
                     .textFieldStyle(.roundedBorder)
                     .font(.body.monospaced())
                     .frame(width: BrowserColumns.flag)
@@ -105,6 +109,7 @@ private struct BrowserRow: View {
                 if let browserId = bundle.bundleIdentifier {
                     ShortcutButton(
                         shortcutKey: browser.shortcutKey(bundleIdentifier: browserId),
+                        name: title,
                         moved: $movedShortcut
                     )
                     .frame(width: BrowserColumns.key)
@@ -115,7 +120,7 @@ private struct BrowserRow: View {
                 IconButton(
                     systemImage: isHidden ? "eye.slash" : "eye",
                     help: isHidden ? "Hidden from the picker. Click to show it." : "Shown in the picker. Click to hide it.",
-                    label: isHidden ? "Show in picker" : "Hide from picker",
+                    label: isHidden ? "Show \(title) in picker" : "Hide \(title) from picker",
                     action: toggleHidden
                 )
                 .frame(width: BrowserColumns.show)
@@ -132,6 +137,7 @@ private struct BrowserRow: View {
                 IconButton(
                     systemImage: "minus",
                     help: "Remove this browser from the list",
+                    label: "Remove \(title) from the list",
                     action: remove
                 )
                 .frame(width: BrowserColumns.show)
@@ -231,6 +237,7 @@ struct BrowsersTab: View {
     private struct Snapshot {
         let count: Int
         let hidden: Set<BrowserTarget>
+        let names: BrowserNames
         /// Index of each browser's first row, which edits its private flag.
         let firstRowOfApp: [String: Int]
     }
@@ -238,11 +245,13 @@ struct BrowsersTab: View {
     private func row(_ browser: BrowserTarget, index: Int, handle: ReorderHandle, snapshot: Snapshot) -> some View {
         let bundleId = Bundle(url: browser.app)?.bundleIdentifier ?? ""
         let firstOfApp = snapshot.firstRowOfApp[browser.app.standardizedFileURL.path] ?? index
+        let title = snapshot.names.name(of: browser)
 
         return BrowserRow(
             browser: browser,
+            title: title,
             number: index + 1,
-            handle: handle,
+            handle: handle.named("Reorder \(title)"),
             flagRow: firstOfApp == index ? nil : firstOfApp + 1,
             isHidden: snapshot.hidden.contains(browser),
             name: name(for: browser, key: browser.shortcutKey(bundleIdentifier: bundleId)),
@@ -272,6 +281,7 @@ struct BrowsersTab: View {
         let snapshot = Snapshot(
             count: list.count,
             hidden: Set(hiddenBrowsers),
+            names: BrowserNames(browsers: list, stored: names),
             firstRowOfApp: list.enumerated().reduce(into: [:]) { first, entry in
                 let path = entry.element.app.standardizedFileURL.path
                 if first[path] == nil {

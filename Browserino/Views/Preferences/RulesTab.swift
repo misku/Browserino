@@ -32,6 +32,8 @@ private struct TargetIcons: View {
     let name: (BrowserTarget) -> String
     /// The same names as plain text, for VoiceOver.
     let bubble: String
+    /// The rule, for VoiceOver.
+    let title: String
     let pickerText: String
     let action: () -> Void
 
@@ -118,7 +120,7 @@ private struct TargetIcons: View {
                 }
             }
         }
-        .accessibilityLabel(bubble)
+        .accessibilityLabel("Browsers for \(title): \(bubble)")
         .accessibilityHint("Shows the browser list")
     }
 }
@@ -317,6 +319,7 @@ private struct LinkCheck: View {
 
                 TextField("Check a link", text: $link, prompt: Text("Paste a link to see where it opens"))
                     .labelsHidden()
+                    .accessibilityLabel("Check a link")
                     .textFieldStyle(.roundedBorder)
 
                 Button("Last Link") {
@@ -343,8 +346,8 @@ private struct RuleRow: View {
     let onEdit: (() -> Void)?
     var onDuplicate: (() -> Void)? = nil
     let title: String
-    /// The title with its ports in words, for the tooltip.
-    var titleHelp: String = ""
+    /// The title with its ports in words, for the tooltip and VoiceOver.
+    let titleHelp: String
     let isPattern: Bool
     let port: Int?
     var portEnd: Int? = nil
@@ -392,13 +395,18 @@ private struct RuleRow: View {
                 }
 
                 if let onEdit {
-                    IconButton(systemImage: "pencil", help: "Edit pattern, port and test links", action: onEdit)
+                    IconButton(
+                        systemImage: "pencil",
+                        help: "Edit pattern, port and test links",
+                        label: "Edit rule \(titleHelp)",
+                        action: onEdit
+                    )
 
                     if let onDuplicate {
                         IconButton(
                             systemImage: "plus.square.on.square",
                             help: "Duplicate this rule below it",
-                            label: "Duplicate rule",
+                            label: "Duplicate rule \(titleHelp)",
                             action: onDuplicate
                         )
                     }
@@ -408,6 +416,7 @@ private struct RuleRow: View {
                     }
                     .buttonStyle(.plain)
                     .help(titleHelp)
+                    .accessibilityLabel(titleHelp)
                     .accessibilityAction(named: "Move Up") { moveUp?() }
                     .accessibilityAction(named: "Move Down") { moveDown?() }
                 } else {
@@ -425,6 +434,7 @@ private struct RuleRow: View {
                     number: number,
                     name: name,
                     bubble: bubble,
+                    title: titleHelp,
                     pickerText: "All browsers (picker)",
                     action: toggleExpanded
                 )
@@ -432,7 +442,7 @@ private struct RuleRow: View {
                 IconButton(
                     systemImage: "hand.raised",
                     help: privateHelp,
-                    label: "Private window",
+                    label: "Private window for \(titleHelp)",
                     isOn: isIncognito,
                     action: toggleIncognito
                 )
@@ -442,7 +452,7 @@ private struct RuleRow: View {
                     help: targets.isEmpty
                         ? "No browsers chosen. The picker shows all browsers."
                         : "Clear the chosen browsers, so that the picker shows all browsers",
-                    label: "Clear browsers",
+                    label: "Clear browsers for \(titleHelp)",
                     action: reset
                 )
                 .disabled(targets.isEmpty)
@@ -450,7 +460,7 @@ private struct RuleRow: View {
                 IconButton(
                     systemImage: "chevron.down",
                     help: isExpanded ? "Hide the browser list" : "Choose browsers",
-                    label: isExpanded ? "Hide browsers" : "Choose browsers",
+                    label: "\(isExpanded ? "Hide" : "Choose") browsers for \(titleHelp)",
                     action: toggleExpanded
                 )
                 .rotationEffect(.degrees(isExpanded ? 180 : 0))
@@ -732,7 +742,7 @@ struct RulesTab: View {
         let targets = rule.targets.ordered(like: lookup.browsers)
 
         return RuleRow(
-            handle: handle.addingMenu([
+            handle: handle.named("Reorder rule \(rule.title)").addingMenu([
                 .action("Edit Rule…") { editing = rule },
                 .action("Duplicate Rule…") { duplicating = rule },
                 .action("Clear Browsers…", isEnabled: !rule.showsPicker) { pendingReset = .rule(rule.id) },
@@ -783,6 +793,7 @@ struct RulesTab: View {
             handle: nil,
             onEdit: nil,
             title: "All Other Links",
+            titleHelp: "All Other Links",
             isPattern: false,
             port: nil,
             targets: targets,
