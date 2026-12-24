@@ -34,14 +34,15 @@ struct SettingsDocument: FileDocument {
 }
 
 /// The settings a backup carries, and how each is stored. Window places, the
-/// last pane and folder grants belong to this Mac and stay out of it.
+/// last pane and folder grants belong to this Mac and stay out of it. So do the
+/// test links of the rule sheet, because people share these files and a link
+/// can have a token.
 enum SettingsBackup {
     enum Kind {
         /// A list or table stored as JSON text; the closure says whether
         /// this build can read all of it.
         case json(@Sendable (String) -> Bool)
         case flag
-        case text
     }
 
     struct Setting {
@@ -72,7 +73,6 @@ enum SettingsBackup {
             Setting(key: "showInMenuBar", name: "Show in menu bar", kind: .flag),
             Setting(key: "copy_closeAfterCopy", name: "Close the picker after copying the link", kind: .flag),
             Setting(key: "copy_alternativeShortcut", name: "Copy link shortcut", kind: .flag),
-            Setting(key: "ruleTestUrls", name: "Test Links", kind: .text),
         ]
     }
 
@@ -99,7 +99,6 @@ enum SettingsBackup {
             let readable: Any? = switch setting.kind {
             case .json(let isReadable): (value as? String).flatMap { isReadable($0) ? $0 : nil }
             case .flag: value as? Bool
-            case .text: value as? String
             }
 
             guard let readable else {

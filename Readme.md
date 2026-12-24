@@ -187,6 +187,8 @@ Only `http` and `https` links work, because any web page can offer a `browserino
 
 Browserino makes no network requests. It reads your browsers' profile and container lists locally to show them, and passes each link only to the browser or app you choose.
 
+The test links you type in a rule stay in Browserino's settings on this Mac until you delete them there. An exported settings file doesn't have these links.
+
 ## Development
 
 - SwiftUI with an AppKit app delegate, Swift 6, macOS 14 deployment target.
