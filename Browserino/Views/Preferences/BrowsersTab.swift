@@ -96,15 +96,15 @@ private struct BrowserRow: View {
                     TextField(
                         "Private flag",
                         text: $privateArg,
-                        prompt: Text(isSafari ? "Not supported" : knownFlag == nil ? "None known" : "")
+                        prompt: Text(isSafari ? "Not supported" : "")
                     )
                     .accessibilityLabel("Private flag for \(bundle.appDisplayName)")
                     .textFieldStyle(.roundedBorder)
                     .overlay(alignment: .leading) {
-                        // The known flag is in use, but the gray of a prompt is
-                        // too faint for it, and a prompt ignores other colors.
-                        if privateArg.isEmpty, let knownFlag {
-                            Text(knownFlag)
+                        // The gray of a prompt is too faint for a text that
+                        // matters, and a prompt ignores other colors.
+                        if privateArg.isEmpty, !isSafari {
+                            Text(knownFlag ?? "None known")
                                 .foregroundStyle(.secondary)
                                 .padding(.leading, 11)
                                 .allowsHitTesting(false)
