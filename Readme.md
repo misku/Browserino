@@ -52,7 +52,7 @@ The app is built into `build/Release/Browserino.app`. The last command signs the
 
 ### Note for users of the original app
 
-The fork uses the same app identifier as the original Browserino. Installing it replaces the original and keeps all its settings.
+The fork uses the same app identifier as the original Browserino. Installing it replaces the original and keeps your settings, except shortcut keys that aren't a letter from A to Z or a digit.
 
 Before you go back to 1.x, export your settings, so that you can import them when you return to this version. After the change, open the Browsers tab of 1.x once before you click a link, because 1.x can't read the browser list and starts with an empty picker. Your browser order starts over, and hidden browsers show again.
 
@@ -177,7 +177,7 @@ An App opens links to a host in a specific app, such as `zoom.us` in Zoom. Match
 - **Default browser**: shows whether Browserino is the default, with a **Make Default** button.
 - **Picker**: show Apps above browsers, open App links without asking, close the picker after copying the link, and the copy shortcut.
 - **Startup**: show Browserino in the menu bar, and open it at login. When the menu bar icon is hidden, open Browserino from Applications to get back to Settings.
-- **Settings**: **Export…** saves your settings to a file. **Import…** replaces them with a file's, after checking every setting first; settings the file doesn't have go back to their defaults. **Reset…** erases all settings, after a confirmation.
+- **Settings**: **Export…** saves your settings to a file. **Import…** replaces them with a file's, after checking every setting first; settings the file doesn't have go back to their defaults. **Reset…** erases all settings except "Open at login" and the default browser, after a confirmation.
 
 ## The browserino:// scheme
 
