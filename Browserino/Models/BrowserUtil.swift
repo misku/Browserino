@@ -390,6 +390,12 @@ class BrowserUtil {
         return nil
     }
 
+    /// Whether a flag is one that browsers document for a private window. An
+    /// empty flag stands for the default.
+    nonisolated static func isKnownPrivateArgument(_ flag: String) -> Bool {
+        flag.wholeMatch(of: /\s*(--?(incognito|inprivate|private|private-window))?\s*/) != nil
+    }
+
     /// What a private open passes: the user's own switch, or the known one.
     static func privateArgument(for target: BrowserTarget, bundle: Bundle? = nil) -> String? {
         guard let identifier = (bundle ?? Bundle(url: target.app))?.bundleIdentifier else {

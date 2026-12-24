@@ -21,8 +21,11 @@ struct App: Codable, Hashable {
 
     /// RFC 3986: a letter, then letters, digits, "+", "-" or ".". Anything
     /// else makes URLComponents raise an exception and take the app down.
+    /// `file` isn't allowed, because a web page could then open a file on this
+    /// Mac, e.g. a script in Downloads.
     static func isValidScheme(_ scheme: String) -> Bool {
         scheme.range(of: "^[A-Za-z][A-Za-z0-9+.-]*$", options: .regularExpression) != nil
+            && scheme.lowercased() != "file"
     }
 
     /// The links with this app's scheme override applied. An override that
@@ -111,7 +114,8 @@ private struct AppRow: View {
                 )
                 .lineLimit(1)
 
-            if !app.schemeOverride.isEmpty {
+            // An App from an imported file can have a scheme that isn't used.
+            if App.isValidScheme(app.schemeOverride) {
                 Text("\(app.schemeOverride):")
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)

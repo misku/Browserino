@@ -42,9 +42,8 @@ struct AppForm: View {
         return URL(string: url)?.host()
     }
 
-    /// "zoommtg", also when typed as "zoommtg:" or "zoommtg://"; nil while it
-    /// isn't a valid scheme.
-    private var normalizedScheme: String? {
+    /// "zoommtg", also when typed as "zoommtg:" or "zoommtg://".
+    private var typedScheme: String {
         var scheme = schemeOverride.trimmingCharacters(in: .whitespaces)
 
         if scheme.hasSuffix("://") {
@@ -53,7 +52,18 @@ struct AppForm: View {
             scheme.removeLast()
         }
 
-        return scheme.isEmpty || App.isValidScheme(scheme) ? scheme : nil
+        return scheme
+    }
+
+    /// Why the scheme can't be saved, or `nil` when it can or is empty.
+    private var schemeError: String? {
+        guard !typedScheme.isEmpty, !App.isValidScheme(typedScheme) else {
+            return nil
+        }
+
+        return typedScheme.lowercased() == "file"
+            ? "Browserino doesn't turn web links into files on this Mac."
+            : "A scheme starts with a letter and holds only letters, digits, +, - and dots."
     }
 
     private var names: BrowserNames {
@@ -72,7 +82,7 @@ struct AppForm: View {
     }
 
     private var canSave: Bool {
-        normalizedHost != nil && target != nil && !isListedBrowser && normalizedScheme != nil
+        normalizedHost != nil && target != nil && !isListedBrowser && schemeError == nil
     }
 
     /// Names the App as it was before the sheet opened, because the fields can
@@ -165,8 +175,8 @@ struct AppForm: View {
                     .font(.body.monospaced())
                     .labelsHidden()
 
-                if normalizedScheme == nil {
-                    Label("A scheme starts with a letter and holds only letters, digits, +, - and dots.", systemImage: "exclamationmark.triangle.fill")
+                if let schemeError {
+                    Label(schemeError, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(.red)
                 } else {
@@ -189,14 +199,14 @@ struct AppForm: View {
                     .keyboardShortcut(.cancelAction)
 
                 Button(original == nil ? "Add App" : "Save") {
-                    guard let host = normalizedHost, let target, let scheme = normalizedScheme else {
+                    guard let host = normalizedHost, let target, schemeError == nil else {
                         return
                     }
 
                     onSave(
                         App(
                             host: host,
-                            schemeOverride: scheme,
+                            schemeOverride: typedScheme,
                             app: target.app,
                             profile: target.profile,
                             container: target.container

@@ -75,16 +75,90 @@ enum SettingsBackup {
             Setting(key: "ruleTestUrls", name: "Test Links", kind: .text),
         ]
     }
+
+    /// The settings in a file, when all of them can be used. UserDefaults
+    /// aborts the app on a value that it can't store, e.g. null, so only
+    /// checked values reach it.
+    static func read(_ url: URL) throws(FileProblem) -> PendingImport {
+        let contents = (try? Data(contentsOf: url))
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        var values: [String: Any] = [:]
+
+        for setting in settings {
+            guard let value = contents[setting.key] else {
+                continue
+            }
+
+            let readable: Any? = switch setting.kind {
+            case .json(let isReadable): (value as? String).flatMap { isReadable($0) ? $0 : nil }
+            case .flag: value as? Bool
+            case .text: value as? String
+            }
+
+            guard let readable else {
+                throw FileProblem(
+                    title: "\(url.lastPathComponent) can't be imported",
+                    message: "The setting \"\(setting.name)\" has a value that Browserino can't read. Nothing was changed."
+                )
+            }
+
+            values[setting.key] = readable
+        }
+
+        guard !values.isEmpty else {
+            throw FileProblem(
+                title: "\(url.lastPathComponent) can't be imported",
+                message: "It isn't a Browserino settings file. Nothing was changed. Choose a file made with Export…."
+            )
+        }
+
+        // Rules from an older backup get their ids now, or edits to them would
+        // find no rule to change.
+        if let rules = values["rules"] as? String, let migrated = Rule.addingMissingIDs(toStored: rules) {
+            values["rules"] = migrated
+        }
+
+        // The file can come from anybody, and the app of a rule gets the flag
+        // as an argument. Some arguments start a program, e.g. -c in Python.
+        let flags = (values["privateArgs"] as? String).flatMap([String: String].init(rawValue:)) ?? [:]
+        let unknownFlags = flags.filter { !BrowserUtil.isKnownPrivateArgument($0.value) }
+
+        if !unknownFlags.isEmpty {
+            values["privateArgs"] = flags.filter { unknownFlags[$0.key] == nil }.rawValue
+        }
+
+        return PendingImport(
+            fileName: url.lastPathComponent,
+            values: values,
+            appsWithUnknownFlag: unknownFlags.keys.sorted()
+        )
+    }
+
+    /// Replaces, not merges: a setting that the backup doesn't have goes back
+    /// to its default, so nothing from before keeps routing links.
+    static func replaceSettings(with file: PendingImport) {
+        let defaults = UserDefaults.standard
+
+        for key in settings.map(\.key) {
+            if let value = file.values[key] {
+                defaults.set(value, forKey: key)
+            } else {
+                defaults.removeObject(forKey: key)
+            }
+        }
+    }
 }
 
 /// The settings of a file that passed every check.
-private struct PendingImport {
+struct PendingImport {
     let fileName: String
     let values: [String: Any]
+    /// Bundle IDs whose private flag was left out.
+    let appsWithUnknownFlag: [String]
 }
 
 /// What went wrong with a file, for the alert.
-private struct FileProblem {
+struct FileProblem: Error {
     let title: String
     let message: String
 }
@@ -151,10 +225,8 @@ struct GeneralTab: View {
         showingExportPicker = true
     }
 
-    /// Checks every setting in the file, and asks whether to replace the
-    /// settings only when all of them can be used. UserDefaults aborts the app
-    /// on a value that it can't store, e.g. null, so only checked values reach
-    /// it.
+    /// Asks whether to replace the settings only when all settings in the file
+    /// can be used.
     private func checkImport(from url: URL) {
         let accessed = url.startAccessingSecurityScopedResource()
         defer {
@@ -163,65 +235,30 @@ struct GeneralTab: View {
             }
         }
 
-        let contents = (try? Data(contentsOf: url))
-            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-        var values: [String: Any] = [:]
-
-        for setting in SettingsBackup.settings {
-            guard let value = contents[setting.key] else {
-                continue
-            }
-
-            let readable: Any? = switch setting.kind {
-            case .json(let isReadable): (value as? String).flatMap { isReadable($0) ? $0 : nil }
-            case .flag: value as? Bool
-            case .text: value as? String
-            }
-
-            guard let readable else {
-                fail(
-                    "\(url.lastPathComponent) can't be imported",
-                    "The setting \"\(setting.name)\" has a value that Browserino can't read. Nothing was changed."
-                )
-                return
-            }
-
-            values[setting.key] = readable
+        do {
+            pendingImport = try SettingsBackup.read(url)
+        } catch {
+            fail(error.title, error.message)
         }
-
-        guard !values.isEmpty else {
-            fail(
-                "\(url.lastPathComponent) can't be imported",
-                "It isn't a Browserino settings file. Nothing was changed. Choose a file made with Export…."
-            )
-            return
-        }
-
-        // Rules from an older backup get their ids now, or edits to them would
-        // find no rule to change.
-        if let rules = values["rules"] as? String, let migrated = Rule.addingMissingIDs(toStored: rules) {
-            values["rules"] = migrated
-        }
-
-        pendingImport = PendingImport(fileName: url.lastPathComponent, values: values)
     }
 
-    /// Replaces, not merges: a setting that the backup doesn't have goes back
-    /// to its default, so nothing from before keeps routing links.
     private func replaceSettings(with file: PendingImport) {
         // Undo would bring back rules from before.
         undoManager?.removeAllActions()
 
-        let defaults = UserDefaults.standard
-        for key in SettingsBackup.settings.map(\.key) {
-            if let value = file.values[key] {
-                defaults.set(value, forKey: key)
-            } else {
-                defaults.removeObject(forKey: key)
-            }
-        }
-
+        SettingsBackup.replaceSettings(with: file)
         result = (.backUp, "Imported from \(file.fileName)")
+
+        if !file.appsWithUnknownFlag.isEmpty {
+            let names = file.appsWithUnknownFlag.map { id in
+                NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.appDisplayName ?? id
+            }
+
+            problem = FileProblem(
+                title: "Some private flags were left out",
+                message: "The file has a private flag for \(names.formatted(.list(type: .and))) that Browserino doesn't know. If you need the flag, type it in the Browsers tab."
+            )
+        }
     }
 
     func resetSettings() {
