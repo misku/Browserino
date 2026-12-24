@@ -33,8 +33,10 @@ class BrowserUtil {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari")
     }
 
+    /// Compares whole names, because `/Applications` is also the start of
+    /// `/Applications (old)`.
     private static func isApp(_ app: URL, in directory: Directory) -> Bool {
-        app.path.hasPrefix(directory.directoryPath)
+        app.pathComponents.starts(with: URL(fileURLWithPath: directory.directoryPath).pathComponents)
     }
 
     /// The number of browsers in the folder. Safari counts for Applications,
@@ -50,9 +52,10 @@ class BrowserUtil {
     static func loadBrowsers(
         oldBrowsers: [BrowserTarget]
     ) -> [BrowserTarget] {
-        if directories.isEmpty {
-            let defaultDirectory = Directory(directoryPath: "/Applications")
-            directories.append(defaultDirectory)
+        // An imported list can be without it.
+        let applications = Directory(directoryPath: "/Applications")
+        if !directories.contains(applications) {
+            directories.insert(applications, at: 0)
         }
         
         let validDirectories = directories
