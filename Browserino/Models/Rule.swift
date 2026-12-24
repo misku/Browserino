@@ -84,11 +84,13 @@ struct Rule: Hashable, Codable, Identifiable {
 
     /// Compiling a pattern costs far more than matching it, and the Rules tab
     /// asks for every rule on each redraw.
-    @MainActor private static var compiled: [String: Regex<AnyRegexOutput>] = [:]
+    @MainActor private static var compiled: [String: NSRegularExpression] = [:]
     @MainActor private static var invalid: Set<String> = []
+    /// The answers of `matchesEveryLink`, by pattern.
+    @MainActor private static var takingEveryLink: [String: Bool] = [:]
 
     /// Compiled the way links are matched, so the Rules tab and the router agree.
-    @MainActor static func compile(_ pattern: String) -> Regex<AnyRegexOutput>? {
+    @MainActor static func compile(_ pattern: String) -> NSRegularExpression? {
         if let cached = compiled[pattern] {
             return cached
         }
@@ -102,9 +104,13 @@ struct Rule: Hashable, Codable, Identifiable {
         if compiled.count + invalid.count > 256 {
             compiled.removeAll()
             invalid.removeAll()
+            takingEveryLink.removeAll()
         }
 
-        guard let regex = try? Regex(pattern).ignoresCase() else {
+        guard let regex = try? NSRegularExpression(
+            pattern: withoutLeadingWildcard(pattern),
+            options: .caseInsensitive
+        ) else {
             invalid.insert(pattern)
             return nil
         }
@@ -114,16 +120,53 @@ struct Rule: Hashable, Codable, Identifiable {
         return regex
     }
 
-    @MainActor var compiledRegex: Regex<AnyRegexOutput>? {
+    /// `.*` at the start doesn't change the answer, because a pattern can match
+    /// anywhere in a link. It makes a long link slow, because the search looks
+    /// through the rest of the link from each position.
+    private static func withoutLeadingWildcard(_ pattern: String) -> String {
+        let rest = pattern.replacing(/^(\.\*\??)+(?![?+*{])/, with: "")
+
+        // Nothing left takes every link, but isn't a valid pattern.
+        return rest.isEmpty ? "^" : rest
+    }
+
+    @MainActor var compiledRegex: NSRegularExpression? {
         Rule.compile(regex)
     }
 
-    @MainActor func matches(_ url: URL) -> Bool {
-        guard let compiledRegex else {
-            return false
+    enum Match {
+        case yes
+        case no
+        /// The time ran out before the answer.
+        case undecided
+    }
+
+    /// The time that all rules together have for one link. Some patterns need
+    /// minutes for a long link, and nothing else can open in the meantime.
+    struct TimeLimit {
+        private let end: UInt64
+
+        /// The time of the CPU, so that a rule isn't stopped because the Mac is
+        /// busy with other things.
+        private static var now: UInt64 {
+            clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         }
 
-        return url.absoluteString.firstMatch(of: compiledRegex) != nil && matchesPort(of: url)
+        init(milliseconds: Int = 200) {
+            end = TimeLimit.now + UInt64(milliseconds) * 1_000_000
+        }
+
+        var isReached: Bool {
+            TimeLimit.now > end
+        }
+    }
+
+    @MainActor func match(_ url: URL, within limit: TimeLimit) -> Match {
+        guard matchesPort(of: url), let compiledRegex else {
+            return .no
+        }
+
+        return compiledRegex.search(url.absoluteString, within: limit)
     }
 
     /// Unrelated links: different schemes, hosts, ports, paths, queries and
@@ -137,7 +180,7 @@ struct Rule: Hashable, Codable, Identifiable {
         "https://Login.Example.COM/login?next=%2F",
         "http://a.b.c.d.example.net/account/settings/",
         "https://example.com",
-    ]
+    ].compactMap(URL.init(string:))
 
     @MainActor var matchesEveryLink: Bool {
         // Samples can't prove a pattern takes everything, so this only flags
@@ -145,14 +188,64 @@ struct Rule: Hashable, Codable, Identifiable {
         // links a later rule exists for, and no sample would show it.
         guard port == nil,
               !regex.contains("(?!"), !regex.contains("(?="), !regex.contains("(?<"),
-              let compiledRegex
+              compiledRegex != nil
         else {
             return false
         }
 
-        return Rule.unrelatedLinks.allSatisfy {
-            $0.firstMatch(of: compiledRegex) != nil
+        if let known = Rule.takingEveryLink[regex] {
+            return known
         }
+
+        let limit = TimeLimit()
+        let answer = Rule.unrelatedLinks.allSatisfy { match($0, within: limit) == .yes }
+        Rule.takingEveryLink[regex] = answer
+
+        return answer
+    }
+}
+
+private extension NSRegularExpression {
+    // Outside the main actor, because Swift would check the actor on each call
+    // of the closure, and there is one call for each character of the link.
+    func search(_ link: String, within limit: Rule.TimeLimit) -> Rule.Match {
+        var answer = Rule.Match.no
+        var calls = 0
+
+        enumerateMatches(
+            in: link,
+            options: [.reportProgress, .reportCompletion],
+            range: NSRange(location: 0, length: link.utf16.count)
+        ) { match, flags, stop in
+            calls += 1
+
+            if match != nil {
+                answer = .yes
+                stop.pointee = true
+            } else if flags.contains(.internalError) || (calls.isMultiple(of: 16) && limit.isReached) {
+                // An internal error means that the search ran out of memory.
+                answer = .undecided
+                stop.pointee = true
+            }
+        }
+
+        return answer
+    }
+}
+
+extension [Rule] {
+    /// The first rule that takes the link. When the time runs out, it is the
+    /// rule that was being checked, and the match is `.undecided`.
+    @MainActor func firstMatch(for link: URL, within limit: Rule.TimeLimit) -> (rule: Rule, match: Rule.Match)? {
+        for rule in self {
+            let match = rule.match(link, within: limit)
+
+            if match != .no {
+                return (rule, match)
+            }
+        }
+
+        return nil
     }
 }
 

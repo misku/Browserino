@@ -135,31 +135,59 @@ struct RuleForm: View {
     private enum TestResult: Equatable {
         case taken
         case takenAbove(by: Rule)
+        case tooSlow
+        case tooSlowAbove(in: Rule)
         case noMatch
     }
 
     /// What this rule, port included, would do with each test link.
     private var testResults: [(link: String, result: TestResult)] {
-        let rule = Rule(regex: pattern, targets: [], port: parsedPort, portEnd: parsedPortEnd)
-
-        return testUrls
+        let links = testUrls
             .split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-            .map { link in
-                guard !patternIsEmpty, let url = URL(string: link), rule.matches(url) else {
-                    return (link, .noMatch)
-                }
 
-                return (link, rulesAbove.first { $0.matches(url) }.map { .takenAbove(by: $0) } ?? .taken)
+        return links.map { link in
+            guard !patternIsEmpty, let url = URL(string: link) else {
+                return (link, .noMatch)
             }
+
+            // The links share the time, because each typed character checks all
+            // of them again.
+            let limit = Rule.TimeLimit(milliseconds: max(1, 200 / links.count))
+
+            return (link, testResult(for: url, within: limit))
+        }
+    }
+
+    private func testResult(for link: URL, within limit: Rule.TimeLimit) -> TestResult {
+        let rule = Rule(regex: pattern, targets: [], port: parsedPort, portEnd: parsedPortEnd)
+
+        switch rule.match(link, within: limit) {
+        case .no: return .noMatch
+        case .undecided: return .tooSlow
+        case .yes: break
+        }
+
+        guard let (above, match) = rulesAbove.firstMatch(for: link, within: limit) else {
+            return .taken
+        }
+
+        return match == .yes ? .takenAbove(by: above) : .tooSlowAbove(in: above)
     }
 
     private func testRow(_ link: String, _ result: TestResult) -> some View {
         let (symbol, value) = switch result {
         case .taken: ("checkmark.circle.fill", "Matches")
         case .takenAbove: ("arrow.up.circle", "Taken by a rule above")
+        case .tooSlow, .tooSlowAbove: ("clock", "Takes too long to check")
         case .noMatch: ("minus.circle", "No match")
+        }
+        let explanation: String? = switch result {
+        case .takenAbove(let rule): "Matches, but the rule \(rule.title) above takes it first."
+        case .tooSlow: "Takes too long to check, so the picker opens."
+        case .tooSlowAbove(let rule): "The rule \(rule.title) above takes too long to check, so the picker opens."
+        case .taken, .noMatch: nil
         }
 
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -173,8 +201,8 @@ struct RuleForm: View {
                     .truncationMode(.middle)
                     .foregroundStyle(result == .noMatch ? .secondary : .primary)
 
-                if case .takenAbove(let rule) = result {
-                    Text("Matches, but the rule \(rule.title) above takes it first.")
+                if let explanation {
+                    Text(explanation)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }

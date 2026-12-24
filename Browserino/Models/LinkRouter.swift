@@ -44,11 +44,22 @@ struct LinkRouter {
     struct Route {
         /// The rule that takes the link, `nil` when no rule matches.
         let rule: Rule?
+        /// Whether the time ran out while this rule was being checked.
+        var isUndecided = false
         let destination: LinkDestination
     }
 
     func route(for link: URL) -> Route {
-        let rule = rules.first { $0.matches(link) }
+        guard let (rule, match) = rules.firstMatch(for: link, within: Rule.TimeLimit()) else {
+            return Route(rule: nil, destination: destination(of: link, takenBy: nil))
+        }
+
+        // The link can belong to this rule, so the next rules could open it in
+        // the wrong browser.
+        if match == .undecided {
+            let offer = PickerOffer(apps: matchingApps(for: link), isIncognito: rule.isIncognito)
+            return Route(rule: rule, isUndecided: true, destination: .picker(offer))
+        }
 
         return Route(rule: rule, destination: destination(of: link, takenBy: rule))
     }
@@ -106,7 +117,8 @@ extension LinkRouter.Route {
     /// in Safari."
     @MainActor
     func summary(names: BrowserNames) -> String {
-        let taker = rule.map { "The rule \($0.title) takes it." } ?? "No rule matches."
+        let verdict = isUndecided ? "takes too long to check" : "takes it"
+        let taker = rule.map { "The rule \($0.title) \(verdict)." } ?? "No rule matches."
 
         switch destination {
         case .app(let app):
