@@ -267,16 +267,26 @@ class BrowserUtil {
             return
         }
 
+        // Firefox takes only one link with this switch and opens the other links
+        // in a normal window, so each link gets a separate start.
+        let isOneLinkPerStart = arguments.contains { ["--private-window", "-private-window"].contains($0) }
+        let first = isOneLinkPerStart ? Array(urls.prefix(1)) : urls
+        let rest = Array(urls.dropFirst(first.count))
+
         configuration.createsNewApplicationInstance = true
         // Only absolute URLs reach the command line. One with a scheme starts with a
         // letter, so a crafted link can never be read as a browser switch.
-        configuration.arguments = arguments + urls.filter { $0.scheme != nil }.map(\.absoluteString)
+        configuration.arguments = arguments + first.filter { $0.scheme != nil }.map(\.absoluteString)
 
-        NSWorkspace.shared.open(
-            [],
-            withApplicationAt: target.app,
-            configuration: configuration
-        )
+        NSWorkspace.shared.open([], withApplicationAt: target.app, configuration: configuration) { _, error in
+            guard error == nil, !rest.isEmpty else {
+                return
+            }
+
+            Task { @MainActor in
+                openURL(rest, target: target, isIncognito: isIncognito)
+            }
+        }
     }
 
     /// The private-window switch of browsers that document one. It applies while
