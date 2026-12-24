@@ -99,7 +99,12 @@ struct PromptView: View {
     // come up, and a link that comes in by then needs a new picker.
 
     private func openUrls(in app: App) {
-        BrowserUtil.openURL(app.urlsToOpen(request.links), target: app.target, isIncognito: false)
+        BrowserUtil.openURL(
+            app.urlsToOpen(request.links),
+            target: app.target,
+            isIncognito: false,
+            links: request.links
+        )
         close()
     }
 

@@ -210,9 +210,33 @@ class BrowserUtil {
         return Date().timeIntervalSince(date) < 10
     }
 
-    static func openURL(_ urls: [URL], target: BrowserTarget, isIncognito: Bool) {
+    /// Asks where to open links when their browser couldn't be opened.
+    /// `hasAlert` says whether macOS shows an alert about that. `AppDelegate`
+    /// sets it.
+    static var askAgain: (_ links: [URL], _ isIncognito: Bool, _ hasAlert: Bool) -> Void = { _, _, _ in }
+
+    /// `links` are the links as the user clicked them. An App can open them with
+    /// another scheme, but the picker needs the clicked ones.
+    static func openURL(_ urls: [URL], target: BrowserTarget, isIncognito: Bool, links: [URL]? = nil) {
+        let links = links ?? urls
+
         guard let bundle = Bundle(url: target.app) else {
+            // Later, because an open picker closes right after this call.
+            Task {
+                askAgain(links, isIncognito, false)
+            }
             return
+        }
+
+        /// macOS shows what is wrong with the app, and the links go to the picker.
+        func askAgainOnError(_ links: [URL]) -> @Sendable (NSRunningApplication?, (any Error)?) -> Void {
+            { _, error in
+                if error != nil {
+                    Task { @MainActor in
+                        askAgain(links, isIncognito, true)
+                    }
+                }
+            }
         }
 
         if let identifier = bundle.bundleIdentifier {
@@ -228,19 +252,25 @@ class BrowserUtil {
         // Firefox as they are, in a normal tab, rather than to an error page.
         if let container = target.container, !isIncognito {
             let isWebLink = { (url: URL) in ["http", "https"].contains(url.scheme?.lowercased() ?? "") }
-            let webLinks = urls.filter(isWebLink)
-            let otherLinks = urls.filter { !isWebLink($0) }
+            let webLinks = zip(urls, links).filter { isWebLink($0.0) }
+            let otherLinks = zip(urls, links).filter { !isWebLink($0.0) }
 
             if !webLinks.isEmpty {
                 NSWorkspace.shared.open(
-                    webLinks.compactMap { FirefoxContainerService.containerLink(for: $0, container: container) },
+                    webLinks.compactMap { FirefoxContainerService.containerLink(for: $0.0, container: container) },
                     withApplicationAt: target.app,
-                    configuration: configuration
+                    configuration: configuration,
+                    completionHandler: askAgainOnError(webLinks.map(\.1))
                 )
             }
 
             if !otherLinks.isEmpty {
-                NSWorkspace.shared.open(otherLinks, withApplicationAt: target.app, configuration: configuration)
+                NSWorkspace.shared.open(
+                    otherLinks.map(\.0),
+                    withApplicationAt: target.app,
+                    configuration: configuration,
+                    completionHandler: askAgainOnError(otherLinks.map(\.1))
+                )
             }
             return
         }
@@ -262,7 +292,8 @@ class BrowserUtil {
             NSWorkspace.shared.open(
                 urls,
                 withApplicationAt: target.app,
-                configuration: configuration
+                configuration: configuration,
+                completionHandler: askAgainOnError(links)
             )
             return
         }
@@ -278,13 +309,15 @@ class BrowserUtil {
         // letter, so a crafted link can never be read as a browser switch.
         configuration.arguments = arguments + first.filter { $0.scheme != nil }.map(\.absoluteString)
 
-        NSWorkspace.shared.open([], withApplicationAt: target.app, configuration: configuration) { _, error in
-            guard error == nil, !rest.isEmpty else {
-                return
-            }
+        let finished = askAgainOnError(links)
 
-            Task { @MainActor in
-                openURL(rest, target: target, isIncognito: isIncognito)
+        NSWorkspace.shared.open([], withApplicationAt: target.app, configuration: configuration) { app, error in
+            finished(app, error)
+
+            if error == nil, !rest.isEmpty {
+                Task { @MainActor in
+                    openURL(rest, target: target, isIncognito: isIncognito)
+                }
             }
         }
     }

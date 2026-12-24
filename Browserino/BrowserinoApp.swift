@@ -66,6 +66,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
     private var waitingPickers: [PickerRequest] = []
     /// The picker that a click elsewhere closed, and when.
     private var pickerClosedByClick: (request: PickerRequest, date: Date)?
+
+    /// How many alerts macOS shows about browsers that it couldn't open. The
+    /// user closes them first and still needs the picker.
+    private var openAlerts = 0
     private var preferencesWindow: NSWindow?
     /// A minimized or hidden window isn't visible, but it is still open.
     private var isPreferencesOpen = false
@@ -88,6 +92,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
     
     var statusMenu: NSMenu!
     var statusBarItem: NSStatusItem!
+
+    override init() {
+        super.init()
+
+        BrowserUtil.askAgain = { [weak self] links, isIncognito, hasAlert in
+            self?.askAgain(links, isIncognito: isIncognito, hasAlert: hasAlert)
+        }
+    }
     
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         setupStatusBar()
@@ -323,7 +335,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
             case .browser(let target, let isIncognito):
                 BrowserUtil.openURL(links, target: target, isIncognito: isIncognito)
             case .app(let app):
-                BrowserUtil.openURL(app.urlsToOpen(links), target: app.target, isIncognito: false)
+                BrowserUtil.openURL(app.urlsToOpen(links), target: app.target, isIncognito: false, links: links)
             case .picker(let offer):
                 askWhereToOpen(links, offer: offer)
             }
@@ -382,6 +394,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
 
         waitingPickers.append(PickerRequest(links: links, offer: offer))
         showNextPicker()
+    }
+
+    /// Offers all browsers for links that couldn't be opened.
+    private func askAgain(_ links: [URL], isIncognito: Bool, hasAlert: Bool) {
+        let router = self.router
+        openAlerts += hasAlert ? 1 : 0
+
+        for link in links {
+            // An App never opens a private window, but a browser from the picker
+            // does when the rule asks for it.
+            let isPrivate = isIncognito || (router.route(for: link).rule?.isIncognito ?? catchallIncognito)
+            let offer = PickerOffer(apps: router.matchingApps(for: link), isIncognito: isPrivate)
+
+            askWhereToOpen([link], offer: offer)
+        }
     }
 
     private func showNextPicker() {
@@ -463,6 +490,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
         selectorWindow!.contentView = nil
         selectorWindow!.close()
 
+        if waitingPickers.isEmpty {
+            openAlerts = 0
+        }
+
         // Later, so that the key or click that closed this picker can't answer
         // the next picker as well.
         DispatchQueue.main.async {
@@ -484,6 +515,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
         }
 
         if secondsSinceClick < min(0.5, Date().timeIntervalSince(pickerShownAt)) {
+            // The first clicks are on the buttons of the alerts.
+            if openAlerts > 0 {
+                openAlerts -= 1
+                selectorWindow!.deactivateDelay()
+                return
+            }
+
             pickerClosedByClick = (picker, Date())
             closePicker()
             return
