@@ -289,7 +289,15 @@ struct PromptView: View {
                         return .ignored
                     }
 
-                    let key = String(press.key.character).uppercased()
+                    var key = String(press.key.character).uppercased()
+
+                    // Shift turns a digit into another character, e.g. "&" for 7.
+                    if !PickerShortcut.isValid(key), press.modifiers.contains(.shift),
+                       let event = NSApp.currentEvent, event.type == .keyDown,
+                       let digit = event.characters(byApplyingModifiers: []) {
+                        key = digit
+                    }
+
                     guard PickerShortcut.isValid(key) else {
                         return .ignored
                     }
