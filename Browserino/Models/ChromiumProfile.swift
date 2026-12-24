@@ -138,6 +138,14 @@ enum ChromiumProfileService {
         return result
     }
 
+    /// Pictures can only be read together with the profiles, while the folder
+    /// is open, so this forgets both.
+    static func forgetPictures() {
+        avatarImages.removeAll()
+        cache.removeAll()
+        recentProfiles.removeAll()
+    }
+
     /// Avatars are read while laying out rows, so keep them off the disk path.
     static func avatarImage(_ url: URL) -> NSImage? {
         if let cached = avatarImages[url] {

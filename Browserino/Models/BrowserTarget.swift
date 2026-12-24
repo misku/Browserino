@@ -194,6 +194,11 @@ extension BrowserTarget {
     private static var icons: [URL: NSImage] = [:]
     private static var smallIcons: [URL: NSImage] = [:]
 
+    static func forgetIcons() {
+        icons.removeAll()
+        smallIcons.removeAll()
+    }
+
     var icon: NSImage {
         if let cached = Self.icons[app] {
             return cached

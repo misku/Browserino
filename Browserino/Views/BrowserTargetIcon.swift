@@ -5,11 +5,26 @@
 
 import SwiftUI
 
+/// Gets the icons again and draws them. An update can change the icon of an app,
+/// and a new profile picture has the same file name as the old picture.
+@MainActor
+final class BrowserIcons: ObservableObject {
+    static let shared = BrowserIcons()
+
+    func reload() {
+        BrowserTarget.forgetIcons()
+        ChromiumProfileService.forgetPictures()
+        objectWillChange.send()
+    }
+}
+
 /// The browser's icon, badged with the profile picture when there is one, so that
 /// several profiles of the same browser stay distinguishable at a glance.
 struct BrowserTargetIcon: View {
     let target: BrowserTarget
     var badgeSize: CGFloat = 14
+
+    @ObservedObject private var icons = BrowserIcons.shared
 
     /// Firefox's own container colours.
     private static func color(_ name: String) -> Color {

@@ -58,6 +58,8 @@ class BrowserUtil {
     static func loadBrowsers(
         oldBrowsers: [BrowserTarget]
     ) -> [BrowserTarget] {
+        BrowserIcons.shared.reload()
+
         // An imported list can be without it.
         let applications = Directory(directoryPath: "/Applications")
         if !directories.contains(applications) {
