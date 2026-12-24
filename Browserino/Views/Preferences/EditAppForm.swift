@@ -71,6 +71,19 @@ struct AppForm: View {
         normalizedHost != nil && target != nil && !isListedBrowser && normalizedScheme != nil
     }
 
+    /// Names the App as it was before the sheet opened, because the fields can
+    /// have other text by now.
+    private var removalMessage: String {
+        guard let original else {
+            return ""
+        }
+
+        let host = original.host.isEmpty ? "any host" : original.host
+        let message = "Links to \(host) will no longer offer \(original.target.displayName(using: names))."
+
+        return Bundle(url: original.app) == nil ? message : "\(message) The app itself stays on your Mac."
+    }
+
     /// A caption over a field, the way the rest of the sheet labels things.
     private func label(_ text: String) -> some View {
         Text(text)
@@ -161,7 +174,7 @@ struct AppForm: View {
 
             HStack {
                 if onDelete != nil {
-                    Button("Delete App…", role: .destructive) {
+                    Button("Remove from List…", role: .destructive) {
                         confirmDelete = true
                     }
                 }
@@ -204,14 +217,14 @@ struct AppForm: View {
         .fileDialogDefaultDirectory(URL(fileURLWithPath: "/Applications"))
         .fileDialogConfirmationLabel("Choose")
         .confirmationDialog(
-            "Delete this app?",
+            "Remove this App from the list?",
             isPresented: $confirmDelete
         ) {
-            Button("Delete App", role: .destructive) {
+            Button("Remove", role: .destructive) {
                 onDelete?()
             }
         } message: {
-            Text("Links to \(host.isEmpty ? "any host" : host) will no longer offer it.")
+            Text(removalMessage)
         }
         .onAppear {
             // Once: appear can fire again while the sheet is presented, and
