@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// Decodes one element of a stored array without failing the others.
+/// Decodes one element of an array or a table without failing the others.
 private struct Lenient<Element: Decodable>: Decodable {
     let value: Element?
 
@@ -41,13 +41,14 @@ extension Array: @retroactive RawRepresentable where Element: Codable {
 }
 
 extension Dictionary: @retroactive RawRepresentable where Key == String, Value: Codable {
+    /// Skips one value this build can't read, as in an array.
     public init?(rawValue: String) {
         guard let data = rawValue.data(using: .utf8),
-              let result = try? JSONDecoder().decode(Self.self, from: data)
+              let result = try? JSONDecoder().decode([String: Lenient<Value>].self, from: data)
         else {
             return nil
         }
-        self = result
+        self = result.compactMapValues(\.value)
     }
 
     public var rawValue: String {

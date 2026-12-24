@@ -39,9 +39,10 @@ struct SettingsDocument: FileDocument {
 /// can have a token.
 enum SettingsBackup {
     enum Kind {
-        /// A list or table stored as JSON text; the closure says whether
-        /// this build can read all of it.
-        case json(@Sendable (String) -> Bool)
+        /// A list or table stored as JSON text. The first closure says whether
+        /// this build can read all of it, and the second closure returns the
+        /// part that this build can read.
+        case json(@Sendable (String) -> Bool, readablePart: @Sendable (String) -> String?)
         case flag
     }
 
@@ -52,28 +53,51 @@ enum SettingsBackup {
         let kind: Kind
     }
 
-    private static func readable<T: Decodable>(_ type: T.Type) -> @Sendable (String) -> Bool {
-        { (try? JSONDecoder().decode(T.self, from: Data($0.utf8))) != nil }
+    private static func json<T>(_ type: T.Type) -> Kind
+    where T: Decodable & RawRepresentable & Sendable, T.RawValue == String {
+        .json({ (try? JSONDecoder().decode(T.self, from: Data($0.utf8))) != nil }) {
+            T(rawValue: $0)?.rawValue
+        }
     }
 
     static var settings: [Setting] {
         [
-            Setting(key: "rules", name: "Rules", kind: .json(readable([Rule].self))),
-            Setting(key: "browsers", name: "Browsers", kind: .json(readable([BrowserTarget].self))),
-            Setting(key: "hiddenBrowsers", name: "Hidden browsers", kind: .json(readable([BrowserTarget].self))),
-            Setting(key: "catchallTargets", name: "All Other Links", kind: .json(readable([BrowserTarget].self))),
+            Setting(key: "rules", name: "Rules", kind: json([Rule].self)),
+            Setting(key: "browsers", name: "Browsers", kind: json([BrowserTarget].self)),
+            Setting(key: "hiddenBrowsers", name: "Hidden browsers", kind: json([BrowserTarget].self)),
+            Setting(key: "catchallTargets", name: "All Other Links", kind: json([BrowserTarget].self)),
             Setting(key: "catchallIncognito", name: "Private window for All Other Links", kind: .flag),
-            Setting(key: "apps", name: "Apps", kind: .json(readable([App].self))),
-            Setting(key: "directories", name: "Search Locations", kind: .json(readable([Directory].self))),
-            Setting(key: "shortcuts", name: "Shortcut keys", kind: .json(readable([String: String].self))),
-            Setting(key: "browserNames", name: "Browser names", kind: .json(readable([String: String].self))),
-            Setting(key: "privateArgs", name: "Private flags", kind: .json(readable([String: String].self))),
+            Setting(key: "apps", name: "Apps", kind: json([App].self)),
+            Setting(key: "directories", name: "Search Locations", kind: json([Directory].self)),
+            Setting(key: "shortcuts", name: "Shortcut keys", kind: json([String: String].self)),
+            Setting(key: "browserNames", name: "Browser names", kind: json([String: String].self)),
+            Setting(key: "privateArgs", name: "Private flags", kind: json([String: String].self)),
             Setting(key: "apps_autoOpen", name: "Open app links without asking", kind: .flag),
             Setting(key: "apps_atTop", name: "Show apps above browsers", kind: .flag),
             Setting(key: "showInMenuBar", name: "Show in menu bar", kind: .flag),
             Setting(key: "copy_closeAfterCopy", name: "Close the picker after copying the link", kind: .flag),
             Setting(key: "copy_alternativeShortcut", name: "Copy link shortcut", kind: .flag),
         ]
+    }
+
+    /// The settings for a file. An entry that this build can't read stays out,
+    /// e.g. a rule from a newer build, because `read(_:)` rejects a file with
+    /// such an entry.
+    static func exported() -> [String: Any] {
+        var values: [String: Any] = [:]
+
+        for setting in settings {
+            let value = UserDefaults.standard.object(forKey: setting.key)
+
+            switch setting.kind {
+            case .json(let isReadable, let readablePart):
+                values[setting.key] = (value as? String).flatMap { isReadable($0) ? $0 : readablePart($0) }
+            case .flag:
+                values[setting.key] = value as? Bool
+            }
+        }
+
+        return values
     }
 
     /// The settings in a file, when all of them can be used. UserDefaults
@@ -97,7 +121,7 @@ enum SettingsBackup {
             }
 
             let readable: Any? = switch setting.kind {
-            case .json(let isReadable): (value as? String).flatMap { isReadable($0) ? $0 : nil }
+            case .json(let isReadable, _): (value as? String).flatMap { isReadable($0) ? $0 : nil }
             case .flag: value as? Bool
             }
 
@@ -212,16 +236,7 @@ struct GeneralTab: View {
     }
 
     func exportSettings() {
-        let defaults = UserDefaults.standard
-        var appSettings: [String: Any] = [:]
-
-        for key in SettingsBackup.settings.map(\.key) {
-            if let value = defaults.object(forKey: key) {
-                appSettings[key] = value
-            }
-        }
-
-        exportDocument = SettingsDocument(settings: appSettings)
+        exportDocument = SettingsDocument(settings: SettingsBackup.exported())
         showingExportPicker = true
     }
 
