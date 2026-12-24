@@ -23,7 +23,7 @@ Browserino is a small, native browser picker for macOS, written in SwiftUI. Set 
 
 1. Download the latest `Browserino-v….zip` from this fork's [Releases page](https://github.com/misku/Browserino/releases).
 2. Unzip it and move `Browserino.app` to `/Applications`.
-3. The app is not notarized, so macOS asks you to confirm the first launch. Right-click `Browserino.app`, choose **Open**, then **Open** again. If macOS still refuses, run:
+3. The app is not notarized, so macOS blocks the first launch. Open `Browserino.app` once and close the message. Then open **System Settings > Privacy & Security**, scroll down to **Security** and click **Open Anyway**. On macOS 14, right-click the app and choose **Open** instead. If macOS still refuses, run:
 
    ```bash
    xattr -dr com.apple.quarantine /Applications/Browserino.app
