@@ -218,6 +218,7 @@ struct RuleForm: View {
                 Section {
                     TextField("Regex Pattern", text: $regex, prompt: Text(verbatim: "github\\.com/myorg"))
                         .font(.body.monospaced())
+                        .accessibilityLabel("Regex Pattern")
 
                     if let patternError {
                         Label(patternError, systemImage: "exclamationmark.triangle.fill")
@@ -278,6 +279,7 @@ struct RuleForm: View {
                         .font(.callout.monospaced())
                         .scrollContentBackground(.hidden)
                         .frame(height: 64)
+                        .accessibilityLabel("Test Links")
 
                     if patternIsEmpty || canSave {
                         ForEach(Array(testResults.enumerated()), id: \.offset) { _, test in

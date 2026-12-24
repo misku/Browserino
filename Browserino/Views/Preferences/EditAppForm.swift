@@ -104,6 +104,7 @@ struct AppForm: View {
                 TextField("Host", text: $host, prompt: Text("example.com"))
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
+                    .accessibilityLabel("Host")
 
                 if normalizedHost == nil {
                     Label("Enter the host of a web link, e.g. zoom.us.", systemImage: "exclamationmark.triangle.fill")
@@ -168,6 +169,7 @@ struct AppForm: View {
                     .textFieldStyle(.roundedBorder)
                     .font(.body.monospaced())
                     .labelsHidden()
+                    .accessibilityLabel("Replace scheme")
 
                 if let schemeError {
                     Label(schemeError, systemImage: "exclamationmark.triangle.fill")
