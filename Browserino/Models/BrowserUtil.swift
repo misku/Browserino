@@ -272,9 +272,8 @@ class BrowserUtil {
             }
         }
 
-        if let identifier = bundle.bundleIdentifier {
-            lastOpened[identifier] = Date()
-        }
+        let identifier = bundle.bundleIdentifier ?? target.app.path
+        lastOpened[identifier] = Date()
 
         let configuration = NSWorkspace.OpenConfiguration()
 
@@ -334,27 +333,64 @@ class BrowserUtil {
             return
         }
 
-        // Firefox takes only one link with this switch and opens the other links
-        // in a normal window, so each link gets a separate start.
-        let isOneLinkPerStart = arguments.contains(where: firefoxPrivateFlags.contains)
-        let first = isOneLinkPerStart ? Array(urls.prefix(1)) : urls
-        let rest = Array(urls.dropFirst(first.count))
-
-        configuration.createsNewApplicationInstance = true
         // Only absolute URLs reach the command line. One with a scheme starts with a
         // letter, so a crafted link can never be read as a browser switch.
-        configuration.arguments = arguments + first.filter { $0.scheme != nil }.map(\.absoluteString)
+        let linkArguments = urls.filter { $0.scheme != nil }.map(\.absoluteString)
 
-        let finished = askAgainOnError(links)
+        guard arguments.contains(where: firefoxPrivateFlags.contains) else {
+            configuration.createsNewApplicationInstance = true
+            configuration.arguments = arguments + linkArguments
 
-        NSWorkspace.shared.open([], withApplicationAt: target.app, configuration: configuration) { app, error in
-            finished(app, error)
+            NSWorkspace.shared.open(
+                [],
+                withApplicationAt: target.app,
+                configuration: configuration,
+                completionHandler: askAgainOnError(links)
+            )
+            return
+        }
 
-            if error == nil, !rest.isEmpty {
-                Task { @MainActor in
-                    openURL(rest, target: target, isIncognito: isIncognito)
+        // Firefox takes only one link with this switch and opens the other links
+        // in a normal window, so each link gets a separate start.
+        let previousStart = privateStarts[identifier]
+
+        privateStarts[identifier] = Task {
+            await previousStart?.value
+
+            for (index, link) in linkArguments.enumerated() {
+                await waitWhileStarting(identifier)
+                lastOpened[identifier] = Date()
+
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.createsNewApplicationInstance = true
+                configuration.arguments = arguments + [link]
+
+                do {
+                    _ = try await NSWorkspace.shared.open(
+                        [],
+                        withApplicationAt: target.app,
+                        configuration: configuration
+                    )
+                } catch {
+                    askAgain(links.suffix(linkArguments.count - index), isIncognito, true)
+                    return
                 }
             }
+        }
+    }
+
+    /// The last private start of each Firefox, by bundle identifier.
+    private static var privateStarts: [String: Task<Void, Never>] = [:]
+
+    /// While Firefox is still starting, another start can fail with an error. A
+    /// start that only hands a link to an open Firefox ends right after that.
+    /// Some apps never say that they are ready, so the wait ends 30 seconds
+    /// after the launch.
+    private static func waitWhileStarting(_ identifier: String) async {
+        while NSRunningApplication.runningApplications(withBundleIdentifier: identifier).contains(where: {
+            !$0.isFinishedLaunching && ($0.launchDate ?? .distantPast).timeIntervalSinceNow > -30
+        }) {
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 
