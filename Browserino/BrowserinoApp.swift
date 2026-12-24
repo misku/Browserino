@@ -57,7 +57,7 @@ final class SettingsTabViewController: NSTabViewController {
 }
 
 @MainActor
-class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWindowDelegate {
     private var selectorWindow: BrowserinoWindow?
     /// The picker on screen, and when it came up.
     private var openPicker: PickerRequest?
@@ -67,6 +67,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// The picker that a click elsewhere closed, and when.
     private var pickerClosedByClick: (request: PickerRequest, date: Date)?
     private var preferencesWindow: NSWindow?
+    /// A minimized or hidden window isn't visible, but it is still open.
+    private var isPreferencesOpen = false
+    /// In place only while Settings is open. The menu bar on screen belongs to
+    /// another app when only the picker is open, and Command-Q is meant for
+    /// that app.
+    private lazy var menuBar = NSMenu.browserinoMenuBar()
     
     // Read on every use: a rule saved in Settings has to apply to the very
     // next link, without relaunching.
@@ -151,7 +157,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
                 // While Settings is open the app stays regular, so the window
                 // keeps its Dock icon and Cmd-Tab entry.
-                if preferencesWindow?.isVisible != true {
+                if !isPreferencesOpen {
                     NSApp.setActivationPolicy(.accessory)
                 }
             }
@@ -186,16 +192,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func openPreferences() {
         // Already open: bring it forward without throwing away what the user
         // is in the middle of.
-        if let preferencesWindow, preferencesWindow.isVisible {
+        if isPreferencesOpen {
             NSApplication.shared.activate(ignoringOtherApps: true)
-            preferencesWindow.makeKeyAndOrderFront(nil)
+            preferencesWindow!.makeKeyAndOrderFront(nil)
             return
         }
 
         if preferencesWindow == nil {
             preferencesWindow = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
-                styleMask: [.closable, .resizable, .titled],
+                styleMask: [.closable, .miniaturizable, .resizable, .titled],
                 backing: .buffered,
                 defer: false
             )
@@ -228,7 +234,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         preferencesWindow!.collectionBehavior = [.moveToActiveSpace, .fullScreenNone, .managed, .participatesInCycle]
 
-        // A regular app shows in Cmd-Tab; switch back once Preferences closes.
+        // A regular app shows in Cmd-Tab and has a menu bar; switch back once
+        // Preferences closes.
+        NSApp.mainMenu = menuBar
         NSApp.setActivationPolicy(.regular)
 
         NSApplication.shared.activate(ignoringOtherApps: true)
@@ -239,6 +247,29 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // AppKit gives the focus to the first control. In Browsers that is a
         // name with all of its text selected, which the next key would replace.
         preferencesWindow!.makeFirstResponder(nil)
+        isPreferencesOpen = true
+    }
+
+    private func show(_ pane: SettingsPane) {
+        openPreferences()
+        (preferencesWindow!.contentViewController as! SettingsTabViewController)
+            .selectedTabViewItemIndex = pane.rawValue
+    }
+
+    @objc func openAbout() {
+        show(.about)
+    }
+
+    @objc func newRule() {
+        show(.rules)
+        NewRuleSheet.shared.isPresented = true
+    }
+
+    /// A sheet belongs to its tab, so the tab doesn't change below a sheet.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        let changesTab = menuItem.action == #selector(openAbout) || menuItem.action == #selector(newRule)
+
+        return !changesTab || preferencesWindow?.attachedSheet == nil
     }
 
     @objc func preferencesWindowWillClose(_ notification: Notification) {
@@ -252,6 +283,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         preferencesWindow?.collectionBehavior.remove(.managed)
         preferencesWindow?.collectionBehavior.remove(.participatesInCycle)
 
+        isPreferencesOpen = false
+        NSApp.mainMenu = nil
         NSApp.setActivationPolicy(.accessory)
     }
     

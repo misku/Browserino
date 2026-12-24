@@ -7,6 +7,14 @@
 
 import SwiftUI
 
+/// The sheet for a new rule. The menu opens it from every tab.
+@MainActor
+final class NewRuleSheet: ObservableObject {
+    static let shared = NewRuleSheet()
+
+    @Published var isPresented = false
+}
+
 /// The row whose browser list is open. One at a time: a list of twenty
 /// profiles is tall, and two open turn the tab into a wall.
 private enum RowKey: Hashable {
@@ -580,7 +588,7 @@ struct RulesTab: View {
 
     @State private var checkedLink = ""
     @State private var expanded: RowKey?
-    @State private var addPresented = false
+    @ObservedObject private var newRule = NewRuleSheet.shared
     @State private var editing: Rule?
     @State private var duplicating: Rule?
     @State private var pendingReset: RowKey?
@@ -904,7 +912,7 @@ struct RulesTab: View {
 
             ListBottomBar(hint: "Drag a rule by its handle to reorder. The first matching rule wins, and All Other Links takes the rest.") {
                 IconButton(systemImage: "plus", help: "Add a rule (Command-N)") {
-                    addPresented = true
+                    newRule.isPresented = true
                 }
             }
         }
@@ -917,15 +925,6 @@ struct RulesTab: View {
                         width = newWidth
                     }
             }
-        }
-        .background {
-            Button("Add Rule") {
-                addPresented = true
-            }
-            .keyboardShortcut("n")
-            .frame(width: 0, height: 0)
-            .opacity(0)
-            .accessibilityHidden(true)
         }
         // One importer for every row's Choose Other App, so a result can only
         // ever reach the row that asked for it.
@@ -956,14 +955,14 @@ struct RulesTab: View {
         }
         .fileDialogDefaultDirectory(URL(fileURLWithPath: "/Applications"))
         .fileDialogConfirmationLabel("Choose")
-        .sheet(isPresented: $addPresented) {
+        .sheet(isPresented: $newRule.isPresented) {
             RuleForm(
                 original: nil,
-                onCancel: { addPresented = false },
+                onCancel: { newRule.isPresented = false },
                 onSave: { regex, port, portEnd in
                     let rule = Rule(regex: regex, targets: [], port: port, portEnd: portEnd)
                     rules.insert(rule, at: 0)
-                    addPresented = false
+                    newRule.isPresented = false
 
                     // New rules start on the picker; open the list so choosing
                     // browsers is the obvious next step.

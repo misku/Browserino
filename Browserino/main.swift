@@ -12,7 +12,7 @@ import Foundation
 // hovering before learning what an icon button does. Read once at launch.
 UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 400])
 
-let app = BrowserinoApplication.shared
+let app = NSApplication.shared
 let delegate = AppDelegate()
 
 app.delegate = delegate
