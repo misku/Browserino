@@ -94,8 +94,19 @@ struct RuleForm: View {
         pattern.isEmpty
     }
 
+    /// Why the pattern can't be saved, or `nil` when it can or is empty.
+    private var patternError: String? {
+        guard !patternIsEmpty, Rule.compile(pattern) == nil else {
+            return nil
+        }
+
+        return pattern.hasPrefix("*")
+            ? "A pattern can't start with *. Leave out \"*.\", because example.com also matches its subdomains."
+            : "Not a valid regular expression. Check for an open ( or [, or type plain text, e.g. example.com."
+    }
+
     private var canSave: Bool {
-        !patternIsEmpty && Rule.compile(pattern) != nil && portIsValid
+        !patternIsEmpty && patternError == nil && portIsValid
     }
 
     /// The checkbox of the port range. After a tick the cursor goes to the last
@@ -180,8 +191,8 @@ struct RuleForm: View {
                     TextField("Regex Pattern", text: $regex, prompt: Text("github\\.com/myorg"))
                         .font(.body.monospaced())
 
-                    if !patternIsEmpty && Rule.compile(pattern) == nil {
-                        Label("Not a valid regular expression.", systemImage: "exclamationmark.triangle.fill")
+                    if let patternError {
+                        Label(patternError, systemImage: "exclamationmark.triangle.fill")
                             .font(.callout)
                             .foregroundStyle(.red)
                     }
