@@ -410,23 +410,20 @@ enum FirefoxContainerService {
             }
         }
 
-        func url(for values: [String: String]) -> URL? {
-            guard let path = values["Path"] ?? values["Default"] else {
-                return nil
-            }
-
-            return values["IsRelative"] == "0" ? URL(fileURLWithPath: path) : root.appending(path: path)
+        // A profile outside this folder has a full path.
+        func url(for path: String) -> URL {
+            path.hasPrefix("/") ? URL(fileURLWithPath: path) : root.appending(path: path)
         }
 
         if let install = sections.first(where: { $0.name.hasPrefix("Install") }),
            let path = install.values["Default"] {
-            return root.appending(path: path)
+            return url(for: path)
         }
 
         let profiles = sections.filter { $0.name.hasPrefix("Profile") }
         let chosen = profiles.first { $0.values["Default"] == "1" } ?? profiles.first
 
-        return chosen.flatMap { url(for: $0.values) }
+        return chosen?.values["Path"].map(url)
     }
 
     private struct ContainersFile: Decodable {
@@ -465,7 +462,10 @@ enum FirefoxContainerService {
 
         let containers = dataDirectory(forAppAt: app).flatMap { root in
             ChromiumProfileService.withAccess(to: root) { () -> [FirefoxContainer]? in
-                guard let profile = defaultProfile(in: root) else {
+                // The folder is missing while the disk with it isn't connected.
+                guard let profile = defaultProfile(in: root),
+                      FileManager.default.fileExists(atPath: profile.path)
+                else {
                     return nil
                 }
 
