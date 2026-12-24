@@ -123,7 +123,12 @@ A rule's **Regex Pattern** is a regular expression, matched anywhere in the full
 
 The rule sheet has a **Test Links** box: paste links, one per line, and each shows a check if the rule would take it. A rule can also require a **port** or a range of ports. Leave the port empty for any port. For a range, tick **to** and enter the last port, e.g. 3000 to 3010, both included. Links without a port count as 80 for http and 443 for https.
 
-A rule listed after one that matches every link is marked **Never used**.
+A rule is marked **Never used** when no link can reach it, because:
+
+- the pattern isn't a valid regular expression,
+- a rule above it matches every link,
+- a rule above it has the same pattern and port, or
+- a rule above it takes all of its links, e.g. `example.com` above `example.com/docs`.
 
 ### All Other Links
 
@@ -135,13 +140,13 @@ The last row takes every link that no rule matched. With no browsers chosen, it 
 2. If no rule matches, an App bound to the link's host opens directly when **Open app links without asking** is on in General.
 3. Otherwise All Other Links applies.
 
-Several links opened at once skip the rules and show the picker.
+Several links opened at once follow the rules one by one. Links that need the same picker share one.
 
 ## Browsers
 
 The Browsers tab lists every browser Browserino found, one row per Chromium profile and per Firefox container. Each row has:
 
-- a **number**, used in rules and the picker;
+- a **number**, shown under the browser's icon in the Rules tab;
 - a **name** you can change by clicking it; clear it to go back to the default;
 - a **private flag** passed to the browser for private windows. Leave it empty to use the known flag: `--incognito` for Chrome, Brave, Vivaldi and other Chromium browsers, `--inprivate` for Edge, `--private-window` for Firefox. Safari can't open private windows this way;
 - a **shortcut key** (letters and digits only). While recording, Escape cancels and Delete removes the shortcut;

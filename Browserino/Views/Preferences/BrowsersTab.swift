@@ -415,11 +415,8 @@ struct BrowsersTab: View {
             .scrollEdgeEffectDisabledCompat()
 
             ShortcutBottomBar(hint: "Drag to set the picker order.", moved: $movedShortcut) {
-                IconButton(
-                    systemImage: "arrow.clockwise",
-                    help: "Scan again for installed browsers and profiles",
-                    action: rescan
-                )
+                Button("Rescan", action: rescan)
+                    .help("Scan again for installed browsers and profiles")
 
                 Button("Search Locations…") {
                     locationsPresented = true
