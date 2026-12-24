@@ -313,7 +313,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
         // Links for the same place open together, so three links for a private
         // rule get one private window.
         let router = self.router
-        let links = urls.compactMap(decoded)
+        let links = urls.compactMap(AppDelegate.decoded)
         var groups: [(destination: LinkDestination, links: [URL])] = []
 
         if let last = links.last {
@@ -343,21 +343,26 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWind
     }
 
     /// The link inside a `browserino://open?url=<base64>` link, `nil` when it
-    /// can't be read. Other links stay as they are.
-    private func decoded(_ url: URL) -> URL? {
-        guard url.scheme == "browserino" && url.host == "open" else {
+    /// isn't a web link. Other links stay as they are.
+    static func decoded(_ url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "browserino" else {
             return url
         }
 
-        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+        // Any web page can offer such a link, and a browser doesn't let a web
+        // page open a local file.
+        guard url.host()?.lowercased() == "open",
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let encodedUrl = components.queryItems?.first(where: { $0.name == "url" })?.value,
               let decodedData = Data(base64Encoded: encodedUrl),
-              let decodedUrlString = String(data: decodedData, encoding: .utf8)
+              let decodedUrlString = String(data: decodedData, encoding: .utf8),
+              let link = URL(string: decodedUrlString),
+              let scheme = link.scheme?.lowercased(), ["http", "https"].contains(scheme)
         else {
             return nil
         }
 
-        return URL(string: decodedUrlString)
+        return link
     }
 
     private var router: LinkRouter {

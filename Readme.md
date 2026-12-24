@@ -181,6 +181,8 @@ Other tools can send a link through Browserino with `browserino://open?url=` fol
 open "browserino://open?url=$(printf 'https://example.com' | base64)"
 ```
 
+Only `http` and `https` links work, because any web page can offer a `browserino://` link.
+
 ## Privacy
 
 Browserino makes no network requests. It reads your browsers' profile and container lists locally to show them, and passes each link only to the browser or app you choose.
